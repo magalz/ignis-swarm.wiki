@@ -1,0 +1,1 @@
+`ignis-swarm` v1.0.0 · [Repository](https://github.com/magalz/ignis-swarm) · [ADRs](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/INDEX.md) · [Issues](https://github.com/magalz/ignis-swarm/issues) · MIT License

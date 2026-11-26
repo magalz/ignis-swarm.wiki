@@ -1,1 +1,40 @@
-Welcome to the ignis-swarm wiki!
+# Ignis Swarm Wiki
+
+Welcome to the official documentation for **`ignis-swarm`** (`v1.0.0`) — a zero-dependency, cross-platform, contract-driven `/swarm` engineering workflow plugin for **Google Antigravity**.
+
+Use this Wiki for deep operational guides, exact CLI & configuration references, lifecycle hook specifications, and troubleshooting. For a concise quickstart, see the main [README](https://github.com/magalz/ignis-swarm#readme).
+
+---
+
+## Reading Paths
+
+### New to `ignis-swarm`?
+1. [[Getting Started and Onboarding|Getting-Started-and-Onboarding]] — Install the plugin, complete `/ignis-onboarding`, and inspect `~/.ignis-broker/onboarding.json`.
+2. [[Commands and Skills Reference|Commands-and-Skills-Reference]] — Learn which native commands vs. `/ignis-*` skills to invoke day-to-day.
+3. [[Five-Phase Swarm Workflow|Five-Phase-Swarm-Workflow]] — Walk through `/plan` → `/compact` → `/swarm` waves → `@doc-auditor` → 3-lens final audit.
+
+### Running Daily Slices & Reviews
+- [[TDD/BDD and Audit Documentation|TDD-BDD-and-Audit-Documentation]] — Outer-loop BDD, inner-loop TDD, anti-Goodhart rules, mutation testing, ADR/BDR trails, and opt-in tracker profiles.
+- [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] — Per-task `@verifier`, `blind-edge-hunter`, headless Claude Opus / Codex CLI runners (`run-blind-review.mjs`), and `@acceptance-auditor`.
+
+### Operating the MCP Broker & Guardrails
+- [[Resilient MCP Broker|Resilient-MCP-Broker]] — Architecture, 4 MCP meta-tools, all 14 CLI commands, local-first/global-fallback config, `.env` secrets, and spill-to-file truncation.
+- [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]] — Exact behavior of all 5 lifecycle hooks (`SessionStart`, `PreToolUse`, `PostToolUse`, `PostInvocation`, `Stop`) and every environment variable.
+
+### Architecture & Troubleshooting
+- [[Architecture, Troubleshooting and FAQ|Architecture-Troubleshooting-and-FAQ]] — The 8 core principles, ADR summaries (`ADR-001`–`ADR-005`), common failure modes & fixes, and FAQ.
+
+---
+
+## Complete Page Index
+
+| Page | Focus |
+| :--- | :--- |
+| [[Getting-Started-and-Onboarding]] | Installation, `/ignis-onboarding` Q1–Q5, `onboarding.json` schema, CLI state management |
+| [[Commands-and-Skills-Reference]] | Native `/plan` & `/swarm`, all 10 skills, trigger matrix, standalone usage examples |
+| [[Five-Phase-Swarm-Workflow]] | Phase 0–5 mechanics, 5-field nuclear brief, model routing tiers, compaction checkpoints |
+| [[TDD-BDD-and-Audit-Documentation]] | Red-Green-Refactor, anti-over-mocking, mutation testing, 1-file ADRs/BDRs, tracker profiles |
+| [[Blind-Review-and-Final-Audit]] | `@verifier`, `blind-edge-hunter`, `run-blind-review.mjs` (Claude/Codex), `@acceptance-auditor` |
+| [[Resilient-MCP-Broker]] | Daemon architecture, 4 meta-tools, 14 CLI commands, config precedence, Windows `.cmd` support |
+| [[Lifecycle-Hooks-and-Guardrails]] | Exact rules for all 5 hooks, audit JSONL logs, `compaction-watch`, `stop-gate`, env vars |
+| [[Architecture-Troubleshooting-and-FAQ]] | 8 principles, ADR index, troubleshooting playbook, FAQ |
