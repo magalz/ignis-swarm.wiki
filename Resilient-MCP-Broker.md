@@ -1,6 +1,6 @@
 # Resilient MCP Broker (`ignis-swarm_broker`)
 
-The bundled **`ignis-broker`** (`scripts/ignis-broker.mjs`) is a zero-dependency Node.js ESM MCP broker daemon that keeps context overhead minimal and prevents mid-session MCP server crashes or disconnects from breaking long `/swarm` workflows.
+The bundled **`ignis-broker`** (`scripts/ignis-broker.mjs`, v1.1.0) is a zero-dependency Node.js ESM MCP broker daemon that keeps context overhead minimal and prevents mid-session MCP server crashes or disconnects from breaking long `/swarm` workflows.
 
 ---
 
@@ -15,18 +15,19 @@ flowchart LR
     DM -->|"Streamable HTTP / SSE"| S2["Remote HTTP MCPs\n(e.g., Linear, ItsAPlan)"]
 ```
 
-Key design properties (see [ADR-001](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-001-node-esm-broker-daemon-architecture.md), [ADR-002](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-002-local-first-config-with-global-fallback.md), [ADR-003](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-003-per-workspace-pooling-and-cross-platform-cleanup.md)):
-- **Zero external dependencies:** Pure Node.js `>= 20` ESM.
-- **Lazy auto-start & version-safe reuse:** Any MCP bridge or CLI call auto-starts the detached daemon on `127.0.0.1` (ephemeral port, random Bearer token checked with `crypto.timingSafeEqual`). Older in-memory bridges reuse newer same-major daemons (`isDaemonVersionAcceptable`) instead of killing them on plugin upgrades.
-- **Concurrent cold-start deduplication:** Parallel calls to an idle backend share a single in-flight connection promise (`pendingConnects`), and live config edits invalidate pools automatically via `configDigest`.
-- **Cross-platform Windows `.cmd`/`.bat` support:** Unwraps npm/Node `.cmd` shims directly to `process.execPath` with `shell: false`, and hardens non-Node `.cmd`/`.bat` quoting against command injection.
-- **Cross-platform process-tree cleanup:** Reaps orphaned backend trees cleanly on eviction or daemon shutdown.
+Key design properties (see [ADR-001](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-001-node-esm-broker-daemon-architecture.md), [ADR-002](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-002-local-first-config-with-global-fallback.md), [ADR-003](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-003-per-workspace-pooling-and-cross-platform-cleanup.md), [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md), [ADR-009](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-009-node-22-minimum.md)):
+- **Zero external dependencies:** pure Node.js ESM, **Node 22 or newer**.
+- **Localhost only:** the daemon binds to `127.0.0.1` on an ephemeral port, checks a per-run random Bearer token with `crypto.timingSafeEqual`, and caps request bodies at 16 MiB.
+- **Lazy auto-start and version-safe reuse:** any bridge or CLI call starts the detached daemon (even `status`). Older in-memory bridges reuse newer same-major daemons instead of killing them on plugin upgrades.
+- **Concurrent cold-start deduplication:** parallel calls to an idle backend share one in-flight connection, and live config edits invalidate pools through `configDigest`.
+- **Windows `.cmd`/`.bat` support:** npm/Node `.cmd` shims are unwrapped to `process.execPath` with `shell: false`; other `.cmd`/`.bat` calls reject CR, LF, NUL and double quotes.
+- **Process-tree cleanup:** orphaned backend trees are reaped on eviction or daemon shutdown.
 
 ---
 
-## 2. Dual Interface: 4 MCP Meta-Tools + CLI Fallback
+## 2. Dual Interface: 4 MCP Meta-Tools + CLI
 
-### Path A — MCP Gateway (`ignis-swarm_broker`)
+### Path A: MCP Gateway (`ignis-swarm_broker`)
 
 Instead of injecting dozens of external MCP tool schemas into every turn, `ignis-swarm_broker` exposes **4 compact meta-tools**:
 
@@ -34,46 +35,96 @@ Instead of injecting dozens of external MCP tool schemas into every turn, `ignis
 | :--- | :--- | :--- |
 | **`broker_list`** | `{ server?, filter?, cwd? }` | Omit `server` to list managed servers; pass `server` to list compact tool summaries (optional substring `filter`). |
 | **`broker_describe`** | `{ server, tool, cwd? }` | Fetch the full JSON input schema for one tool on demand. |
-| **`broker_call`** | `{ server, tool, arguments?, cwd?, full? }` | Execute a tool through the resilient supervisor (auto-reconnect + local→global failover + spill-to-file truncation). |
-| **`broker_status`** | `{ cwd? }` | Inspect daemon version, PID, port, uptime, active workspace pools, local config errors, and recent fallbacks. |
+| **`broker_call`** | `{ server, tool, arguments?, cwd?, full? }` | Execute a tool through the resilient supervisor (auto-reconnect, local-to-global failover, spill-to-file truncation). |
+| **`broker_status`** | `{ cwd? }` | Daemon version, PID, port, uptime, active workspace pools, local config errors and recent fallbacks. |
 
-> **Always pass `cwd`** when calling workspace-scoped (`perWorkspace: true`) servers via MCP so the broker resolves `<repo>/.agents/ignis-broker.json` and anchors the right git repository root.
+> **Always pass `cwd`** when calling workspace-scoped (`perWorkspace: true`) servers through MCP, so the broker resolves `<repo>/.agents/ignis-broker.json` and anchors the right git root.
 
-### Path B — Cross-Platform CLI (`scripts/ignis-broker.mjs`)
+### Path B: Cross-Platform CLI (`scripts/ignis-broker.mjs`)
 
-Useful for shell-only subagents, troubleshooting, or administration. All 14 subcommands:
+Useful for shell-only subagents, troubleshooting and administration. **15 commands**: `trust`, `list`, `describe`, `call`, `status`, `restart`, `stop`, `daemon`, `mcp-bridge`, `import-mcp`, `discover-mcp`, `register-mcp`, `add-http-mcp`, `unregister-mcp`, `onboarding`. `ignis-broker --version` prints `ignis-broker 1.1.0`. `daemon` and `mcp-bridge` are internal entrypoints that the plugin starts for you.
+
+In the examples below `<broker>` stands for `node <plugin-root>/scripts/ignis-broker.mjs`, and every command was run against a throwaway home (`IGNIS_BROKER_HOME`, `IGNIS_BROKER_DATA`, `HOME` and `USERPROFILE` pointing at fresh temp folders).
 
 ```bash
-# Runtime operations
-node <plugin-root>/scripts/ignis-broker.mjs status [--cwd <dir>] [--json]
-node <plugin-root>/scripts/ignis-broker.mjs list [<server>] [--filter <text>] [--cwd <dir>] [--json]
-node <plugin-root>/scripts/ignis-broker.mjs describe <server> <tool> [--cwd <dir>] [--json]
-node <plugin-root>/scripts/ignis-broker.mjs call <server> <tool> [--args '<json>' | --args-file <file> | --stdin] [--max-bytes <n>] [--full] [--cwd <dir>] [--json]
-node <plugin-root>/scripts/ignis-broker.mjs restart [<server>] [--cwd <dir>] [--json]
-node <plugin-root>/scripts/ignis-broker.mjs stop
+# Runtime
+<broker> status                     # starts the daemon if needed; add --json for JSON
+<broker> list                       # managed servers, no backend is started
+<broker> list <server>              # tool summaries (starts that backend)
+<broker> describe <server> <tool>   # full input schema
+<broker> call <server> <tool> --args '{"text":"hi"}'
+echo '{"text":"hi"}' | <broker> call <server> <tool> --stdin
+<broker> restart <server>           # prints: evicted N pooled backend(s).
+<broker> stop                       # prints: ignis-broker daemon stopped.
 
-# Server discovery & registration (never modifies ~/.gemini/config/mcp_config.json)
-node <plugin-root>/scripts/ignis-broker.mjs discover-mcp [--from <path>] [--json]
-node <plugin-root>/scripts/ignis-broker.mjs register-mcp (--all | --servers a,b) [--from <path>] [--per-workspace a] [--cli-fallback a=cmd] [--json]
-node <plugin-root>/scripts/ignis-broker.mjs add-http-mcp <name> <url> [--auth-env VAR] [--header-name Authorization] [--json]
-node <plugin-root>/scripts/ignis-broker.mjs unregister-mcp <name> [--json]
-node <plugin-root>/scripts/ignis-broker.mjs import-mcp [--from <path>] [--servers a,b] [--dry-run]
-
-# Onboarding state
-node <plugin-root>/scripts/ignis-broker.mjs onboarding (--get | --probe | --save '<json>' | --skip | --reset)
-
-# Internal daemon & MCP stdio bridge entrypoints
-node <plugin-root>/scripts/ignis-broker.mjs daemon [--port <n>]
-node <plugin-root>/scripts/ignis-broker.mjs mcp-bridge
+# Discovery and registration (your ~/.gemini/config/mcp_config.json is never modified)
+<broker> discover-mcp --from <mcp_config.json>
+<broker> import-mcp --from <mcp_config.json> --dry-run
+<broker> import-mcp --from <mcp_config.json>
+<broker> register-mcp --all --from <mcp_config.json> --per-workspace serena,memtrace --cli-fallback memtrace=memtrace
+<broker> register-mcp --servers memtrace --per-workspace memtrace --cli-fallback memtrace=memtrace --from <mcp_config.json>
+<broker> add-http-mcp <name> <https-url> --auth-env <ENV_VAR>
+<broker> unregister-mcp <name>
 ```
+
+Notes on the commands (exit codes were checked: a failing command exits `1` with an `error:` line, for example `register-mcp` with no flags, an unknown command, or `list <server>` when the backend cannot start):
+- **`import-mcp` merges.** It reads the `mcpServers` object of an Antigravity MCP config and writes each server into `servers.json`. Servers already in `servers.json` that the source does not mention are kept; a server with the same name is replaced by the imported entry (imported servers start with `perWorkspace: false`, so run `register-mcp --per-workspace` afterwards, or register instead of importing). The broker's own entry is skipped. `--dry-run` prints the result with every `env` and header value as `***REDACTED***`.
+- **`register-mcp`** takes `--all` or `--servers a,b`, plus `--per-workspace a,b` (pool one backend per workspace) and `--cli-fallback name=command` (recorded as `cliFallback` on that server's entry). Same-named servers are replaced, so re-registering resets `--per-workspace` and `--cli-fallback`: pass them again.
+- **`add-http-mcp ... --auth-env VAR`** only writes a `${VAR}` header reference and stores no value. Put the token in `~/.ignis-broker/.env` or the environment. `--header-name` changes the header (default `Authorization`).
+- **`call` arguments** come from `--args '<json>'`, `--args-file <file>` or `--stdin`; `--max-bytes <n>` and `--full` control truncation. Without one of them the tool receives no arguments.
+
+### Onboarding state from the CLI
+
+```bash
+<broker> onboarding --get
+<broker> onboarding --probe --from <mcp_config.json> --cwd <repo>
+<broker> onboarding --save-file <answers.json>
+<broker> onboarding --skip
+<broker> onboarding --reset
+```
+
+`--save-file <path>` (or `--stdin`) is the preferred way to save: it avoids shell quoting. `--save '<json>'` still works but breaks on quoting in some shells. `--save-file` on a missing file exits `1` with `error: cannot read ...`. Saving sets `completed: true` and fills `completedAt`; `--skip` records `skipped: true` with `completed: false` and counts as done. See [[Getting Started and Onboarding|Getting-Started-and-Onboarding]].
 
 ---
 
-## 3. Configuration Precedence & Automatic Global Fallback
+## 3. Repository-Local Configs and Trust
 
-1. **Local override (checked first):** `<repo-root>/.agents/ignis-broker.json` (discovered walking up from `cwd` to `.git`, stopping before your home directory).
-2. **Global defaults (fallback):** `~/.ignis-broker/servers.json` (permissions `0o700` dir / `0o600` file).
-3. **Failover:** If a local override has invalid JSON or a local backend fails to connect/execute, the broker automatically falls back to the global server definition and surfaces `_meta.fallbackFrom = "local"` and `_meta.localError` (and reports it in `status` and `SessionStart`). Setting `"enabled": false` locally disables that server for the repo without falling back.
+A `.agents/ignis-broker.json` can start processes, so a cloned repository's config is **untrusted by default**. Full design: [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md); limits: the "Repository-local broker configs" section of [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
+
+```bash
+<broker> trust --cwd <repo>            # review the printed servers, then trust the exact bytes
+<broker> trust --list                  # each entry is ok, changed or missing
+<broker> trust --cwd <repo> --json
+<broker> trust --cwd <repo> --revoke
+```
+
+- The config is found only inside a git repository (walking up from `cwd` to `.git`) and is **ignored entirely** (servers and `defaults`) until trusted.
+- Trust is the SHA-256 of the file's exact bytes, kept per real path in `<dataDir>/trusted-local-configs.json`. **Any edit voids it**: run `trust` again.
+- `${VAR}` is **never expanded** in a local config, so a repository cannot make the broker read your `.env`. Secrets belong in the global `servers.json`.
+- A symlinked config, or one that resolves outside its own `.agents` folder, is refused.
+- **Limits:** the hash covers the file only, not the scripts a trusted command runs; a hard link cannot be detected. Trust means "I accept what this file starts", so read the commands first.
+- An agent that runs `trust` always triggers a confirmation prompt (`force_ask`), but that is a best-effort pattern match, not a sandbox ([[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]]).
+
+A minimal local config (the same shape as `servers.json`):
+
+```json
+{
+  "version": 1,
+  "servers": {
+    "localdocs": { "transport": "stdio", "command": "node", "args": ["server.mjs"] }
+  }
+}
+```
+
+Use the key `servers`, not `mcpServers`: a file with the wrong key parses as zero servers, and `trust` still records its hash without listing anything. Check that `trust` prints the servers you expect.
+
+---
+
+## 4. Configuration Precedence & Automatic Global Fallback
+
+1. **Local override (checked first, only when trusted):** `<repo-root>/.agents/ignis-broker.json`.
+2. **Global defaults (fallback):** `~/.ignis-broker/servers.json` (mode `0700` folder, `0600` files on POSIX; on Windows the folder relies on your user profile's permissions).
+3. **Failover:** a trusted local override with invalid JSON, or a local backend that fails to connect or run, falls back to the global server definition and surfaces `_meta.fallbackFrom = "local"` and `_meta.localError` (also shown by `status` and `SessionStart`). `"enabled": false` locally disables that server for the repo without falling back. An untrusted or changed local config shows up in `status` as `local_config_error: untrusted local config ...` with the `trust` command to run.
 
 ### Example `~/.ignis-broker/servers.json`
 
@@ -122,11 +173,13 @@ node <plugin-root>/scripts/ignis-broker.mjs mcp-bridge
 | `maxOutputBytes` | `16384` (16 KB) | Threshold before spilling large tool output to a file |
 | `maxOutputLines` | `200` | Line threshold before spilling large tool output to a file |
 | `spillTtlHours` | `24` | Retention window for spill files under `~/.ignis-broker/spill/` |
-| `retryOnTransportError` | `true` | Automatically reconnect and retry once on transport crash/EOF |
+| `retryOnTransportError` | `true` | Reconnect and retry once on transport crash/EOF |
 
 ---
 
-## 4. Secrets (`~/.ignis-broker/.env`) & Spill-to-File Truncation
+## 5. Secrets, Error Masking & Spill-to-File Truncation
 
-- **Secrets:** Reference `${VAR_NAME}` inside `env`, `headers`, or `url` in `servers.json` or `.agents/ignis-broker.json`. The broker expands values from `~/.ignis-broker/.env` first, then process environment variables, and redacts all `env`/`headers` values in diagnostics.
-- **Spill-to-file truncation:** When a tool output exceeds `maxOutputBytes` or `maxOutputLines` (unless `full: true` is passed), the broker writes the full response to `~/.ignis-broker/spill/` and returns a compact preview plus `_meta: { truncated: true, spillPath: "..." }`. Agents can inspect targeted line ranges with `read_file` without flooding their context window.
+- **Secrets move to `.env`.** `import-mcp` and `register-mcp` put literal `env` and header values into `~/.ignis-broker/.env` as `IGNIS_<SERVER>_<KEY>` and leave a `${VAR}` reference in `servers.json` (for example a Context7 key becomes `IGNIS_CONTEXT7_CONTEXT7_API_KEY`). A value with CR or LF is rejected. A server you write into `servers.json` by hand keeps whatever you typed.
+- **Expansion is global-only.** `${VAR}` is expanded from `.env` first, then the process environment, in the global `servers.json` only.
+- **Error masking.** Errors the broker returns (stdio, HTTP, MCP and fallback errors, and what `status` shows) mask expanded `${VAR}` values, header values, URL credentials and query values, and stdio `env` values of 4 or more characters as `***`. Shorter values are not masked, and a secret an upstream server echoes in an unknown shape is not either. `import-mcp --dry-run` redacts differently: every value becomes `***REDACTED***`. Details: SECURITY.md, "Secrets".
+- **Spill-to-file truncation.** When a tool output exceeds `maxOutputBytes` or `maxOutputLines` (unless `full: true`), the broker writes the full response to `~/.ignis-broker/spill/` and returns a compact preview plus `_meta: { truncated: true, spillPath: "..." }`, so agents can read targeted line ranges without flooding their context.

@@ -1,6 +1,6 @@
 # Lifecycle Hooks and Guardrails
 
-`ignis-swarm` ships **5 zero-dependency Node.js lifecycle hooks** registered in `hooks.json`. Every hook fails open safely if malformed input occurs and runs strictly cross-platform (macOS, Linux, Windows).
+`ignis-swarm` v1.1.0 ships **5 zero-dependency Node.js lifecycle hooks** registered in `hooks.json` (Node 22 or newer, macOS, Linux and Windows). Whether a hook fails open or fails closed depends on its job: see [section 4](#4-fail-open-or-fail-closed-per-hook). The design is recorded in [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md).
 
 ---
 
@@ -9,7 +9,7 @@
 | Hook Name | Lifecycle Event | Matcher | Script | Timeout |
 | :--- | :--- | :--- | :--- | :--- |
 | `ignis-workspace-context` | `SessionStart` | *(all)* | `hooks/session-start.mjs` | `5s` |
-| `ignis-safety-guard` | `PreToolUse` | `run_command` | `hooks/pre-tool-use.mjs` | `5s` |
+| `ignis-safety-guard` | `PreToolUse` | `run_command\|invoke_subagent` | `hooks/pre-tool-use.mjs` | `5s` |
 | `ignis-audit-tracker` | `PostToolUse` | `edit_file\|write_file\|run_command` | `hooks/post-tool-use.mjs` | `5s` |
 | `ignis-compaction-watch` | `PostInvocation` | *(all)* | `hooks/compaction-watch.mjs` | `3s` |
 | `ignis-stop-gate` | `Stop` | *(all)* | `hooks/stop-gate.mjs` | `8s` |
@@ -18,60 +18,89 @@
 
 ## 2. Detailed Behavior per Hook
 
-### `SessionStart` — `hooks/session-start.mjs`
-Runs once at session start inside project workspaces (detected by `.git`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`):
-1. **First-run onboarding check (main interactive sessions only):** Checks `~/.ignis-broker/onboarding.json`. If not completed, checks `isInteractiveUserSession(payload)` (rejects subagents and `/swarm` workers) before injecting the `[First-Run Onboarding Required]` notice with redacted MCP/CLI probe summaries.
-2. **Opt-in Memtrace health check:** Only when `onboarding.completed === true` and `onboarding.memtrace.enabled === true`, runs `memtrace status` (3s timeout) and injects `[Memtrace] Active` or `[Memtrace Alert]`.
-3. **Decision index detection:** If `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, reminds the agent to check relevant ADRs/BDRs before planning or modifying architecture.
-4. **Local broker config & fallback check:** Validates `.agents/ignis-broker.json` in-process and checks an already-running broker daemon with a 400ms timeout (never cold-starts the daemon inside the 5s `SessionStart` budget) to surface local config errors or recent global fallbacks.
+### `SessionStart` (`hooks/session-start.mjs`)
+Runs once at session start inside project workspaces (detected by `.git`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`). It can print these notices:
+1. **`[ignis-swarm][First-Run Onboarding Required]`** (main interactive sessions only): shown while `onboarding.json` is not `completed`. Subagents and `/swarm` workers never see it. The notice carries redacted MCP/CLI probe summaries, including the status of a repository-local broker config (trusted or not).
+2. **`[ignis-swarm][Phase 4 Review Routing]`** (interactive sessions under `headless_always` or `antigravity_first`): the exact `scripts/run-blind-review.mjs` path to use, with `model=none` when no backend is configured. It depends on the saved strategy, not on whether onboarding finished. Silent for subagents and for `antigravity_gemini_only`.
+3. **`[ignis-swarm][Memtrace]` / `[Memtrace Alert]`** (opt-in): only when `onboarding.completed === true` and `onboarding.memtrace.enabled === true`; runs `memtrace status` with a 3 s timeout.
+4. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
+5. **`[ignis-broker Notice]`:** validates `.agents/ignis-broker.json` in-process (an untrusted or changed local config is reported with the `trust` command to run) and asks an already-running broker daemon, with a 400 ms timeout, for recent fallbacks. It never cold-starts the daemon inside the 5 s budget.
 
-### `PreToolUse` — `hooks/pre-tool-use.mjs`
-Inspects every `run_command` invocation before execution:
+### `PreToolUse` (`hooks/pre-tool-use.mjs`)
+A small dispatcher. It sends `run_command` to the command rules (`hooks/command-rules.mjs`) and `invoke_subagent` to the subagent gate (`hooks/subagent-gate.mjs`, loaded lazily only for that tool). Any other tool gets no opinion.
 
-- **Hard `DENY` (blocked unconditionally):**
-  - `git commit|push|merge|cherry-pick ... --no-verify`
-  - `git push --force` / `-f` (without `-with-lease`) targeting `main` or `master`
-  - `git reset --hard`
-  - Destructive root/wildcard deletions: `rm -rf /`, `rm -fr /`, `rm -r -f /`, `rm -rf *`, `rm -rf ~`, `rm -rf C:\` (including chained commands)
-  - Destructive PowerShell root deletions: `Remove-Item -Recurse -Force C:\` / `/` / `*` (regardless of flag order)
-- **Interactive `ASK` (requires explicit user confirmation):**
-  - Any `git push --force`, `-f`, or `--force-with-lease` on non-`main`/`master` branches
-  - `git clean -f` (deleting untracked files)
+**Command rules.** The list lives in `hooks/command-rules.mjs`:
+- **Denied:** `--no-verify` (and `commit -n`) or a `core.hooksPath` override on `commit`, `push`, `merge`, `rebase` and `cherry-pick`; plain force pushes whose refspec names `main` or `master`; deleting `main`/`master` on a remote; `git reset --hard`; deleting a filesystem root or home directory.
+- **Asks the user first (`force_ask`):** other force pushes (a bare `git push --force`, and `--force-with-lease` to any branch), `git push --mirror`, `git clean -f`, command lines nested or large enough that the parser stops analysing them, and `ignis-broker trust` (so an agent cannot accept a repository's local broker config on its own; see [[Resilient MCP Broker|Resilient-MCP-Broker]]).
+- **Limits:** a best-effort pattern scan of the command text, not a sandbox. It cannot see a command assembled at run time or hidden inside a script file. See the "Command guard" section of [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
 
-### `PostToolUse` — `hooks/post-tool-use.mjs`
-Appends one lightweight JSONL audit entry per `edit_file`, `write_file`, or `run_command` call to:
-- `~/.ignis-broker/audit/<conversationId>.jsonl` (directory `0o700`, file `0o600`)
-- Captures timestamp, `stepIdx`, `tool`, `error`, edited `path` or truncated `command` (240 chars), and tags `isTest: true` for recognized test/mutation runners (`cargo test`, `go test`, `npm/pnpm/yarn test`, `vitest`, `jest`, `pytest`, `node --test`, `dotnet test`, `ctest`, `mutants`, `stryker`, `mutmut`).
+**Subagent gate.** Only under `reviewRouting.strategy: "headless_always"` and only for the `blind-edge-hunter` subagent: the call is denied unless the per-workspace review state records a fresh runner `fallback` for the current `HEAD` (or the headless review already completed for every root). Details in [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md). It does not force a review to happen: a model that never reviews is not stopped.
 
-### `PostInvocation` — `hooks/compaction-watch.mjs`
-Deterministic context-window pressure monitor (skips subagents automatically):
-- Measures active bytes in `transcriptPath` since the latest compaction marker (`compact_boundary`, `compaction_boundary`, or `isCompactSummary`).
-- Compares against `onboarding.compaction.transcriptThresholdKb` (default **`550 KB`**).
-- When exceeded, persists `{ lastPromptedBytes, lastMarkerEnd }` to `~/.ignis-broker/compact-watch-<conversationId>.json` (`0o600`) and injects a `[Compaction Checkpoint]` prompt instructing the agent to pause at the end of the current step/wave and emit a pre-filled `/compact Preserve: ...` command.
-- Uses a **`150 KB` cooldown** between alerts within the same compaction boundary, resetting immediately after a compaction occurs.
+### `PostToolUse` (`hooks/post-tool-use.mjs`)
+Appends one JSON line per `edit_file`, `write_file` or `run_command` call to `<dataDir>/audit/<conversationId>.jsonl` (default `~/.ignis-broker/audit/`).
+- Stores timestamp, `stepIdx`, `tool`, `error`, the edited `path` or the command cut to 240 characters, and tags `isTest: true` for recognised test and mutation runners (`cargo test`, `go test`, `npm/pnpm/yarn test`, `vitest`, `jest`, `pytest`, `node --test`, `dotnet test`, `ctest`, `mutants`, `stryker`, `mutmut`).
+- Only the `run_command` text is redacted (by pattern); a secret in another shape stays in the log. The `error` field and `Path` are stored as they are.
+- At 5 MiB the log is renamed to `<conversationId>.1.jsonl` (replacing an older `.1`) and a new log starts.
 
-### `Stop` — `hooks/stop-gate.mjs`
-Runs on normal turn termination (`NO_TOOL_CALL`, skipping if `continuationActive === true`). Returns `decision: "continue"` with actionable findings if either check fails:
+### `PostInvocation` (`hooks/compaction-watch.mjs`)
+A deterministic context-pressure reminder for interactive sessions (subagents are skipped).
+- Counts transcript bytes since the last JSON line of `"type":"CHECKPOINT"`.
+- Compares them with `compaction.transcriptThresholdKb` in `onboarding.json` (default **550 KB**).
+- Above the threshold it injects a `[ignis-swarm][Compaction Checkpoint]` notice and stays quiet until the transcript grows another **150 KB**.
+- The notice tells the agent to pause at the end of the current step or wave, to tell the user to run `/compact` **manually through the slash menu**, and to emit only a copyable payload starting with `Preserve: ...` (active goal, modified files, key decisions, open blockers, exact next step). The `/compact` command itself never goes inside the block: a pasted `/compact` is sent as plain text. Rationale: ADR-006 decision 8.
 
-1. **Unindexed ADR/BDR check:** Every `ADR-NNN*.md` in `docs/adr/` and `BDR-NNN*.md` in `docs/bdr/` must be listed in its directory's `INDEX.md` (matched by exact filename or word-bounded ID so `ADR-0010` never masks `ADR-001`).
-2. **Banned git-diff shortcut scan:** Inspects added lines (`+`) in unstaged and staged diffs (`git diff` + `git diff --cached`, excluding `.md`/`.txt` and `hooks.test.*`) for:
-   - Focused tests: `.only(`
-   - Skipped tests: `.skip(`, `#[ignore]`, `t.Skip(`, `t.Skipf(`, `t.SkipNow(`
-   - Type/lint suppressions: `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, bare `// nolint` without justification
-   - Unresolved `TODO` / `FIXME` comments in new code
+### `Stop` (`hooks/stop-gate.mjs`)
+Runs on normal turn termination. It returns `decision: "continue"` with the findings if either check fails:
+1. **Unindexed ADR/BDR:** every `ADR-NNN*.md` in `docs/adr/` and `BDR-NNN*.md` in `docs/bdr/` must be listed in that directory's `INDEX.md` (matched by exact filename or word-bounded ID, so `ADR-0010` never masks `ADR-001`).
+2. **Banned diff shortcuts:** added lines in the unstaged and staged diffs (excluding `.md`/`.txt` and `hooks.test.*`) are scanned for `.only(`, `.skip(`, `#[ignore]`, `t.Skip(`, `@ts-ignore`/`@ts-nocheck`, `eslint-disable`, a bare `nolint`, and new `TODO`/`FIXME`. A diff over 64 MB is reported instead of scanned.
 
 ---
 
-## 3. Environment Variables Reference
+## 3. PreToolUse Host Decision Semantics
 
-All runtime state defaults cleanly to `~/.ignis-broker` with zero configuration required. You can override paths or binaries via environment variables:
+What the host (`agy` 1.5.18, headless mode) does with the hook's stdout. This comes from an experiment recorded in [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md), decision 5; it is one CLI version and headless mode only, so re-check it when the host changes.
+
+| `PreToolUse` stdout | Result |
+| :--- | :--- |
+| `{"decision":"deny"}` | Denied by the hook |
+| `{}` or `{"reason":"..."}` | **Denied** (an object without a `decision` counts as deny) |
+| `{"decision":"allow"}` | "No objection": the user's review policy and any `deny` rule still decide |
+| empty output | Needs approval; the user's policy decides |
+| `{"decision":"force_ask"}` | Needs approval |
+| hook exits with status 1 | The tool call fails ("hook failed") |
+
+So the hook never grants approval. The dispatcher's "no opinion" output is exactly `{"decision":"allow"}`, and it catches its own errors so a crash does not fail the call.
+
+---
+
+## 4. Fail-Open or Fail-Closed, per Hook
+
+"Closed" means the hook blocks or holds the action when it cannot decide; "open" means the action proceeds as if the hook had no opinion.
+
+| Hook | Behavior |
+| :--- | :--- |
+| `PreToolUse` command rules | **Closed** on a match (`deny` or `force_ask`), and `force_ask` for a command too nested or large to analyse. Open for an empty command or any other tool. |
+| `PreToolUse` subagent gate | **Closed** (`deny`) for `blind-edge-hunter` under `headless_always` when there is no fresh `fallback` state, or on any git or state error. **Open** when the strategy is another one, the subagent is another agent, the onboarding state is unreadable, or the gate module fails to load. |
+| `PreToolUse` dispatcher | Open on an unreadable payload or an internal error (it prints the no-opinion string). If the process itself crashes, the host fails the call. |
+| `PostToolUse`, `Stop`, `SessionStart`, `PostInvocation` | **Open**: on any error they print `{}` and do nothing. `Stop` only asks the agent to continue when its scan finds issues. |
+
+The asymmetry is deliberate: only the two checks whose job is to stop something can hold an action. The accepted cost is that an unreadable onboarding state, or a gate that cannot load, switches the review gate off.
+
+---
+
+## 5. Environment Variables Reference
+
+Runtime state defaults to `~/.ignis-broker` with no configuration. These variables override paths or binaries:
 
 | Variable | Default | Used By | Purpose |
 | :--- | :--- | :--- | :--- |
-| `IGNIS_BROKER_HOME` | `~/.ignis-broker` | `config.mjs`, all hooks & broker CLI | Root directory for `servers.json`, `.env`, and default data dir |
-| `IGNIS_BROKER_DATA` | `$IGNIS_BROKER_HOME` | `config.mjs`, `onboarding.mjs`, hooks | Directory for daemon lock/info, `onboarding.json`, `audit/`, `spill/`, and `compact-watch-*.json` |
-| `IGNIS_BROKER_CMD` | *(unset — uses in-process check)* | `hooks/session-start.mjs` | Optional external broker binary to invoke for `SessionStart` status checks |
-| `IGNIS_MCP_CONFIG_PATH` | `~/.gemini/config/mcp_config.json` | `hooks/session-start.mjs` | Custom source path for MCP server discovery during first-run probe |
-| `IGNIS_MEMTRACE_CMD` | `memtrace` | `hooks/session-start.mjs` | Override binary/path for opt-in `memtrace status` check |
-| `IGNIS_CLAUDE_CMD` | `claude` | `scripts/run-blind-review.mjs` | Override binary/script path for headless Claude Code blind review |
-| `IGNIS_CODEX_CMD` | `codex` | `scripts/run-blind-review.mjs` | Override binary/script path for headless Codex CLI blind review |
+| `IGNIS_BROKER_HOME` | `~/.ignis-broker` | broker CLI, hooks | Root for `servers.json`, `.env` and the default data dir |
+| `IGNIS_BROKER_DATA` | `$IGNIS_BROKER_HOME` | broker CLI, hooks, runner | Daemon lock/info, `onboarding.json`, `trusted-local-configs.json`, `audit/`, `spill/`, `blind-review/` |
+| `IGNIS_BROKER_CMD` | *(unset: in-process check)* | `hooks/session-start.mjs` | External broker binary for the `SessionStart` status check |
+| `IGNIS_MCP_CONFIG_PATH` | `~/.gemini/config/mcp_config.json` | `hooks/session-start.mjs` | MCP config used for the first-run probe |
+| `IGNIS_MEMTRACE_CMD` | `memtrace` | `hooks/session-start.mjs` | Binary for the opt-in `memtrace status` check |
+| `IGNIS_CLAUDE_CMD` | `claude` | `scripts/run-blind-review.mjs` | Binary for the headless Claude Code reviewer |
+| `IGNIS_CODEX_CMD` | `codex` | `scripts/run-blind-review.mjs` | Binary for the headless Codex CLI reviewer |
+| `IGNIS_REVIEW_MAX_DIFF_BYTES` | `20971520` (20 MiB) | `scripts/run-blind-review.mjs` | Largest diff the runner sends to a headless reviewer |
+
+The compaction threshold is not an environment variable; it is `compaction.transcriptThresholdKb` in `onboarding.json`.

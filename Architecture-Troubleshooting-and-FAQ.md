@@ -1,5 +1,7 @@
 # Architecture, Troubleshooting and FAQ
 
+This page describes `ignis-swarm` v1.1.0 (Node 22 or newer).
+
 ---
 
 ## 1. The 8 Core Engineering Principles (`rules/AGENTS.md`)
@@ -28,6 +30,10 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-003** | Per-Workspace Process Pooling and Cross-Platform Tree Cleanup | [ADR-003](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-003-per-workspace-pooling-and-cross-platform-cleanup.md) |
 | **ADR-004** | Opt-In Onboarding and Deterministic Compaction Checkpoints | [ADR-004](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-004-onboarding-and-compaction-checkpoints.md) |
 | **ADR-005** | Cross-Platform Headless Blind Review Runners | [ADR-005](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-005-headless-blind-review-runners.md) |
+| **ADR-006** | Enforced Phase 4 Blind Review Routing, command rules and per-hook fail-open or fail-closed | [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md) |
+| **ADR-007** | Trust Gate for Repository-Local Broker Config | [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) |
+| **ADR-008** | Per-Workspace Review State and Verdict Contract | [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md) |
+| **ADR-009** | Node 22 Minimum | [ADR-009](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-009-node-22-minimum.md) |
 
 ---
 
@@ -46,20 +52,28 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 - **Fix:** `ignis-broker` automatically resolves `PATHEXT` (`.cmd`/`.bat`/`.exe`) and unwraps Node/npm `.cmd` shims directly to `process.execPath`. Verify the binary is reachable in your shell (`where <cmd>` on Windows or `which <cmd>` on macOS/Linux), or specify its absolute path in `~/.ignis-broker/servers.json`.
 
 ### `[ignis-broker Alert] Local config error detected ... Global fallback config is active`
-- **Cause:** Your repository's `.agents/ignis-broker.json` has invalid JSON syntax.
-- **Fix:** Validate `.agents/ignis-broker.json` with a JSON linter. The broker automatically falls back to `~/.ignis-broker/servers.json` so your workflow isn't blocked while you fix it.
+- **Cause:** Your repository's `.agents/ignis-broker.json` is invalid, **untrusted**, or **changed since it was trusted** (the reason is in the parentheses; `status` prints the same text as `local_config_error`).
+- **Fix:** For invalid JSON, validate the file with a JSON linter. For an untrusted or changed file, review it, then run `node <plugin-root>/scripts/ignis-broker.mjs trust --cwd <repo>`; `trust --list` shows each recorded file as `ok`, `changed` or `missing`. The broker uses `~/.ignis-broker/servers.json` meanwhile, so your workflow isn't blocked. See [[Resilient MCP Broker|Resilient-MCP-Broker]].
+
+### A local broker config is trusted but lists no servers
+- **Cause:** the file uses the key `mcpServers` instead of `servers`. It parses as zero servers without an error, and `trust` still succeeds.
+- **Fix:** use `{"version":1,"servers":{"<name>":{"transport":...}}}` as described in [[Resilient MCP Broker|Resilient-MCP-Broker]], then run `trust` again, because the file changed.
 
 ### `Stop` hook blocks turn exit with `Unindexed decision file` or `detected ...`
 - **Cause:** Either a new `docs/adr/ADR-NNN-*.md` / `docs/bdr/BDR-NNN-*.md` file was not added to `INDEX.md`, or your staged/unstaged git diff introduced a banned shortcut (`.only(`, `.skip(`, `#[ignore]`, `t.Skip`, `@ts-ignore`, `eslint-disable`, bare `// nolint`, or `TODO`/`FIXME`).
 - **Fix:** Add the missing row to `INDEX.md` or remove the shortcut from your diff; the hook clears automatically on the next turn.
 
 ### `PreToolUse` blocked a git command
-- **Cause:** `hooks/pre-tool-use.mjs` blocks `--no-verify`, force-push to `main`/`master`, `git reset --hard`, and destructive root deletions.
-- **Fix:** Run the underlying hook/check instead of bypassing it, use a reversible operation (e.g., `git stash` / `git checkout -- <file>`), or perform intentional branch history rewrites on feature branches (where `--force-with-lease` prompts for confirmation instead of hard-blocking).
+- **Cause:** the `PreToolUse` command rules (`hooks/command-rules.mjs`) deny `--no-verify` (and `commit -n`), a `core.hooksPath` override, force pushes naming `main`/`master`, deleting them on a remote, `git reset --hard`, and root or home deletion. They ask for your confirmation (`force_ask`) on other force pushes, `git push --mirror`, `git clean -f`, `ignis-broker trust`, and command lines too nested or large to analyse.
+- **Fix:** Run the underlying hook or check instead of bypassing it, use a reversible operation (e.g., `git stash` / `git checkout -- <file>`), or rewrite history on a feature branch, where a force push asks instead of denying. The rules are a best-effort pattern scan, not a sandbox. Full list and limits: [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
+
+### Native `blind-edge-hunter` denied under `headless_always`
+- **Cause:** the `PreToolUse` gate allows the native reviewer only after the runner recorded a fresh `fallback` for the workspace's current `HEAD` (fresh for 10 minutes; a new commit voids it).
+- **Fix:** run `node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto` first. If the headless reviewer gives no verdict, the runner records `fallback` and the native reviewer becomes allowed. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md).
 
 ### Headless blind review (`claude` or `codex`) failed or hit quota
 - **Behavior:** `scripts/run-blind-review.mjs` returns `{ "useNative": true, "fallbackToNative": true, "reason": "..." }` so the Coordinator can fall back cleanly to the bundled `blind-edge-hunter` subagent.
-- **Verify auth independently:**
+- **Verify auth independently** (this sends a real one-word prompt and spends usage; it exits 0 even when it fails, so read the `ok` field):
   ```bash
   node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
   node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend codex
@@ -85,10 +99,10 @@ No. `hooks/session-start.mjs` checks `isInteractiveUserSession(payload)` and sup
 Never. `discover-mcp`, `register-mcp`, and `import-mcp` only read `~/.gemini/config/mcp_config.json` and write broker-managed definitions to `~/.ignis-broker/servers.json`.
 
 **Q: Does `ignis-swarm` require `npm install` or external packages?**  
-No. The entire plugin (hooks, MCP broker, onboarding CLI, blind review runner, and test suite) is 100% zero-dependency Node.js ESM (`>= 20`).
+No. The entire plugin (hooks, MCP broker, onboarding CLI, blind review runner, and test suite) is 100% zero-dependency Node.js ESM (Node 22 or newer).
 
 **Q: How do I run the plugin's own test suite and strict validation?**  
 ```bash
 agy plugin validate --strict .
-node --test tests/*.test.mjs
+node --test --test-timeout=60000 tests/*.test.mjs
 ```

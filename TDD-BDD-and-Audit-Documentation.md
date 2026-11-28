@@ -74,14 +74,18 @@ docs/
 
 ## 4. Opt-In Issue Tracker Profiles
 
-Issue-tracker syncing is **strictly opt-in** (default: `tracker.kind === "none"`). When enabled in `~/.ignis-broker/onboarding.json`, Phase 0 (`/plan`) and Phase 3 (`@doc-auditor`) map actions as follows:
+Issue-tracker syncing is **strictly opt-in**. `onboarding.json` holds a `trackers` list of `{ kind, mcpServer }` entries (`kind`: `none`, `linear`, `itsaplan`, `github` or `other`; `tracker` is a legacy single-entry field). When the list is empty (the default), no tracker call is made and everything stays in the repository. When it has entries, Phase 0 (`/plan`) and Phase 3 (`@doc-auditor`) apply each action to **every** entry, using that entry's column:
 
-| Action | `none` *(Default)* | `linear` | `itsaplan` | `github` |
+| Action | none *(default)* | `linear` | `itsaplan` | `github` |
 | :--- | :--- | :--- | :--- | :--- |
-| **Fetch epic / issues** | Local plan & `INDEX.md` only | `list_issues` / `get_issue` / `get_project` | `list_epics` / `get_epic` / `list_tasks` | `list_issues` / `get_issue` (or `gh issue view`) |
-| **Create / update tasks** | Local plan & `/swarm` board | `create_issue` / `update_issue` | `create_task` / `update_task` | `create_issue` / `update_issue` |
-| **Create ADR / BDR** | Repo file + `INDEX.md` | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (+ optional `create_doc`) | Repo file + `INDEX.md` (repo is source of truth) |
-| **Link doc to issue** | Cross-reference in `INDEX.md` | `update_issue` / `create_attachment` | `link_doc` / attach to task or epic | Reference repo path / commit URL in issue |
+| **Fetch epic / issues** | Local plan and `INDEX.md` only | `list_issues` / `get_issue` / `get_project` | `list_projects` / `get_project` / `list_issues` / `search_issues` / `get_issue` / `get_issue_by_number` | `list_issues` / `get_issue` (or `gh issue view`) |
+| **Create / update tasks** | Local plan and `/swarm` board | `create_issue` / `update_issue` | `create_issue` / `update_issue` / `move_issue` | `create_issue` / `update_issue` |
+| **Create ADR / BDR** | Repo file + `INDEX.md` | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (repo is source of truth) |
+| **Link doc to issue** | Cross-reference in `INDEX.md` | `update_issue` / `create_attachment` | `link_document_issue` / `link_issues` | Reference repo path or commit URL in the issue |
 | **Decision audit comment** | Board report + `INDEX.md` | `create_comment` | `add_comment` | `add_issue_comment` |
 
-**Non-blocking rule:** Phase 3 (`@doc-auditor`) never blocks on a tracker outage — commit the local repo ADR/BDR + `INDEX.md` first and report any skipped tracker sync on the board.
+For `other`, use the tools of that entry's `mcpServer` that match each action, and skip an action that has none. The authoritative table is [`skills/ignis-audit-docs/references/tracker-profiles.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-audit-docs/references/tracker-profiles.md).
+
+Prefer routing tracker calls through `ignis-broker` when the server is registered ([[Resilient MCP Broker|Resilient-MCP-Broker]]).
+
+**Non-blocking rule:** Phase 3 (`@doc-auditor`) never blocks on a tracker outage. Commit the local repo ADR/BDR and `INDEX.md` first, and report any skipped tracker sync on the board.

@@ -5,15 +5,15 @@
 ```mermaid
 flowchart TD
     P0["Phase 0: /plan (ignis-plan)\nDiscovery · YAGNI Gate · Frozen Contracts · Atomic Waves"]
-    H1["Handoff Step 1: /compact Preserve: ..."]
-    H2["Handoff Step 2: /swarm Execute the approved plan..."]
+    H1["Handoff step 1: you run /compact with a Preserve payload"]
+    H2["Handoff step 2: you run /swarm with the execute text"]
     W0["Wave 0: Deletions & Shared Contracts"]
     WN["Wave 1..N: Parallel Nuclear Workers\n(5-Field Brief · Exclusive Files · BDD+TDD)"]
     V["Per-Task @verifier\n(Scope · Red->Green · Anti-Mock · Coverage)"]
     CW{"Context Pressure?\n(compaction-watch.mjs)"}
     P3["Phase 3: @doc-auditor\n(1-File ADRs/BDRs + INDEX.md + Opt-In Tracker Sync)"]
     P4["Phase 4: 3-Lens Final Audit\n(blind-edge-hunter + @acceptance-auditor)"]
-    P5["Phase 5: Closure\n(Fix HIGH/MEDIUM · Summary · Post-Slice /compact)"]
+    P5["Phase 5: Closure\n(Fix HIGH/MEDIUM · Summary · Post-Slice compact checkpoint)"]
 
     P0 --> H1 --> H2 --> W0 --> WN --> V --> CW
     CW -->|"Next wave"| WN
@@ -45,9 +45,9 @@ Run on a **High-Reasoning Planning** model tier before spawning any workers.
    - **BDD Criteria** (1–3 observable `Given / When / Then` scenarios + edge cases)
    - **Audit Flags** (`[ADR]`, `[BDR]`, or `[PLAYBOOK]`)
 5. **Mandatory 2-Step Post-`/plan` Handoff:**
-   Because Antigravity plugins cannot auto-trigger native slash commands, Phase 0 always ends with:
-   - **Step 1:** A complete, pre-filled `/compact Preserve: ...` command populated with the real live slice state (never `<placeholder>` text).
-   - **Step 2:** `/swarm Execute the approved plan starting at Wave 0/1 using ignis-swarm.`
+   Agents cannot launch native slash commands, so you type `/compact` and `/swarm` yourself through the slash menu (a pasted `/compact` or `/swarm` line is sent as plain text). Phase 0 therefore ends with prose instructions and **payload-only** text blocks, pre-filled with the real live slice state (never `<placeholder>` text):
+   - **Step 1:** run `/compact` from the slash menu, with a `Preserve: ...` payload (issue IDs, approved waves and file ownership, frozen contracts, BDD criteria, `[ADR]`/`[BDR]` flags) in the same message.
+   - **Step 2:** run `/swarm` from the slash menu, with `Execute the approved plan starting at Wave 0/1 using ignis-swarm.` in the same message.
 
 ---
 
@@ -102,12 +102,13 @@ Keeping Coordinator context lean preserves attention and prevents drift across l
 ### Active Threshold & `hooks/compaction-watch.mjs`
 - `hooks/compaction-watch.mjs` (`PostInvocation`) automatically measures active transcript bytes since the last compaction boundary.
 - Default threshold: **`550 KB`** (configurable via `compaction.transcriptThresholdKb` in `~/.ignis-broker/onboarding.json`), with a **`150 KB` cooldown** that resets automatically after a compaction boundary.
-- When alerted, the Coordinator pauses cleanly at a **wave boundary** (never mid-task) and emits a complete, pre-filled `/compact Preserve: ...` command.
+- The hook only runs in interactive sessions; subagents are skipped.
+- When it injects the `[ignis-swarm][Compaction Checkpoint]` notice, the Coordinator pauses cleanly at a **wave boundary** (never mid-task), tells you to run `/compact` yourself through the slash menu, and emits only the pre-filled `Preserve: ...` payload to paste with it. Rationale: ADR-006 decision 8 (see [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]]).
 
 ---
 
 ## Phase 3, Phase 4 & Phase 5
 
 - **Phase 3 (`@doc-auditor`):** Writes 1 file per flagged `[ADR]`/`[BDR]`, updates `INDEX.md` (enforced by `stop-gate.mjs`), and mirrors/comments in your opt-in issue tracker if enabled. See [[TDD-BDD-and-Audit-Documentation]].
-- **Phase 4 (3-Lens Final Audit):** Runs `@blind-edge-hunter` (strictly diff-only) and `@acceptance-auditor` (full plan/tracker/ADR access). See [[Blind-Review-and-Final-Audit]].
-- **Phase 5 (Closure):** Fixes proven `HIGH`/`MEDIUM` findings, re-verifies, presents a concise Audit Summary (waves, issues, ADRs/BDRs, observed coverage, verdict), and emits a pre-filled post-slice `/compact Preserve: ...` command.
+- **Phase 4 (3-Lens Final Audit):** Runs the blind review (the native `@blind-edge-hunter` or a headless reviewer, per `reviewRouting`; diff-only by instruction or by construction) and `@acceptance-auditor` (full plan/tracker/ADR access). See [[Blind-Review-and-Final-Audit]].
+- **Phase 5 (Closure):** Fixes proven `HIGH`/`MEDIUM` findings, re-verifies, presents a concise Audit Summary (waves, issues, ADRs/BDRs, observed coverage, verdict), tells you to run `/compact` manually through the slash menu, and emits a pre-filled `Preserve: ...` payload for the closed slice.

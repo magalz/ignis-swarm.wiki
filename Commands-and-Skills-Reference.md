@@ -1,6 +1,6 @@
 # Commands and Skills Reference
 
-`ignis-swarm` bundles **10 skills**, **1 always-on rule (`rules/AGENTS.md`)**, and **1 custom subagent (`blind-edge-hunter`)**.
+`ignis-swarm` v1.1.0 bundles **10 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
 
 In Google Antigravity, every skill in `skills/*/SKILL.md` is loaded via **progressive disclosure** (only its name and description sit in context until activated) and is also directly invocable from the `/` slash-command menu.
 
@@ -12,8 +12,8 @@ The core multi-wave workflow pairs **Antigravity's native commands** with `ignis
 
 | Command | Native or Plugin? | Role |
 | :--- | :--- | :--- |
-| **`/plan <goal>`** | Native Antigravity | Activates Antigravity planning mode and triggers `ignis-plan` (Phase 0). Produces an approval-gated plan artifact with YAGNI gate, frozen contracts, waves, BDD criteria, and the 2-step handoff. |
-| **`/compact Preserve: ...`** | Native Antigravity | Compacts conversation history while preserving dynamic workflow state (rules, skills, tools, MCPs, and artifacts are never removed by `/compact`). |
+| **`/plan <goal>`** | Native Antigravity | Activates Antigravity planning mode and triggers `ignis-plan` (Phase 0). Produces an approval-gated plan artifact with YAGNI gate, frozen contracts, waves, BDD criteria, and the 2-step manual handoff. |
+| **`/compact`** | Native Antigravity | Compacts conversation history. You type it yourself through the slash menu, with the `Preserve: ...` payload the agent gave you in the same message; rules, skills, tools, MCPs and artifacts are never removed by `/compact`. An agent cannot run it for you. |
 | **`/swarm <instruction>`** | Native Antigravity | Activates Antigravity's native Swarm runtime & message board and triggers `ignis-swarm` (Phases 1–5). |
 
 ### Why You Must Use Native `/swarm` (Not `/ignis-swarm` Alone)
@@ -30,13 +30,13 @@ If you type **`/ignis-swarm`** directly without invoking native **`/swarm`**, th
 
 | Skill / Command | Triggered Automatically When... | Works Standalone via `/`? | Primary Output |
 | :--- | :--- | :--- | :--- |
-| **`/ignis-onboarding`** | First interactive session (`onboarding.completed !== true`) or user asks to configure integrations | **Yes** | Updates `~/.ignis-broker/servers.json` & `onboarding.json` |
-| **`/ignis-plan`** | User invokes `/plan` or asks to plan an epic/feature/slice | **Yes** *(runs Phase 0 rules without native `/plan` UI)* | Approved slice plan + 2-step `/compact` → `/swarm` handoff |
+| **`/ignis-onboarding`** | First interactive session (onboarding neither `completed` nor `skipped`) or user asks to configure integrations | **Yes** | Updates `~/.ignis-broker/servers.json` & `onboarding.json`; asks to trust a repository-local broker config |
+| **`/ignis-plan`** | User invokes `/plan` or asks to plan an epic/feature/slice | **Yes** *(runs Phase 0 rules without native `/plan` UI)* | Approved slice plan + instructions for the 2-step manual `/compact` then `/swarm` handoff |
 | **`/ignis-swarm`** | User invokes native `/swarm` | **No** *(use native `/swarm` instead)* | Wave orchestration, `@verifier` gates, Phase 3 & Phase 4 closure |
 | **`/ignis-broker`** | Agent calls managed MCP servers via `ignis-swarm_broker` | **Yes** | Broker MCP/CLI calls and daemon diagnostics |
 | **`/ignis-tdd-bdd`** | Implementing code or tests in a slice or task | **Yes** | Behavioral BDD tests + Red→Green→Refactor implementation |
 | **`/ignis-audit-docs`** | Phase 3 (`@doc-auditor`) or recording ADRs/BDRs/playbooks | **Yes** | `docs/adr/ADR-NNN-*.md`, `docs/bdr/BDR-NNN-*.md`, `INDEX.md`, optional tracker sync |
-| **`/ignis-review`** | Level 1 `@verifier` or Phase 4 3-lens slice audit | **Yes** | Proven findings (`file:line` + repro), test integrity check, `PASS \| ISSUES` verdict |
+| **`/ignis-review`** | Level 1 `@verifier` or Phase 4 3-lens slice audit (blind review routed per `reviewRouting`) | **Yes** | Proven findings (`file:line` + repro), test integrity check, `PASS \| ISSUES` verdict |
 | **`/ignis-bug-fix`** | Standalone bug or regression outside a full slice | **Yes** | Failing repro test → root-cause minimal fix → runtime proof |
 | **`/ignis-investigate`** | Parallel read-only codebase investigation or forensics | **Yes** | Ranked evidence report (**Observed** / **Inferred** / **Unknown**) |
 | **`/ignis-benchmark`** | Any latency, throughput, memory, or speedup claim | **Yes** | 6-check methodological audit (*Verified* or *Unverified*) |

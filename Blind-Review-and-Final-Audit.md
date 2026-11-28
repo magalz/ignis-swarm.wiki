@@ -1,102 +1,126 @@
 # Blind Review and Final Audit
 
-`ignis-swarm` uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests.
+`ignis-swarm` v1.1.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests. The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
 
 ---
 
-## 1. Level 1 — Per-Task `@verifier`
+## 1. Level 1: Per-Task `@verifier`
 
-Paired with every 2–4 coding workers during Phase 2. A nuclear task is **not** done until `@verifier` posts `PASS` on the `/swarm` board after verifying:
+Paired with every 2-4 coding workers during Phase 2. A nuclear task is **not** done until `@verifier` posts `PASS` on the `/swarm` board after verifying:
 
 1. **Scope check:** `git diff --name-only` touches **only** the worker's assigned files.
-2. **BDD + TDD proof:** Real Red → Green evidence exists and every `Given / When / Then` scenario has a behavioral test.
-3. **Anti-cheat / anti-mock check:** No over-mocked internal units, weak/tautological assertions, skipped tests, or weakened pre-existing assertions.
-4. **Code hygiene:** Zero narrative inline comments and no YAGNI bloat.
+2. **BDD + TDD proof:** real Red to Green evidence exists and every `Given / When / Then` scenario has a behavioral test.
+3. **Anti-cheat / anti-mock check:** no over-mocked internal units, weak or tautological assertions, skipped tests, or weakened pre-existing assertions.
+4. **Code hygiene:** zero narrative inline comments and no YAGNI bloat.
 5. **Independent execution:** `@verifier` runs the real test/build command itself and reports `PASS | ISSUES | BLOCKED` plus factual observed coverage %.
 
 ---
 
-## 2. Level 2 — Slice-End 3-Lens Final Audit (Phase 4)
+## 2. Level 2: Slice-End 3-Lens Final Audit (Phase 4)
 
 Run **once** after all coding waves and Phase 3 (`@doc-auditor`) finish, splitting 3 non-overlapping lenses across **2 isolated reviewers**:
 
 | Reviewer | Lenses | Information Access |
 | :--- | :--- | :--- |
-| **Reviewer A — `@blind-edge-hunter`** | Blind Logic Hunting + Edge Case / Anti-Cheat Hunting | **ONLY raw `git diff <base>...HEAD`** and repository code. Zero access to plans, issue trackers, or author rationales. |
-| **Reviewer B — `@acceptance-auditor`** | Acceptance + Cross-Task Integration + Audit Compliance | Full access to the approved plan, opt-in issue tracker, and `docs/{adr,bdr}/`. |
+| **Reviewer A: `@blind-edge-hunter`** | Blind Logic Hunting + Edge Case / Anti-Cheat Hunting | **Only the raw `git diff <base>...HEAD`.** No plans, issue trackers or author rationales. |
+| **Reviewer B: `@acceptance-auditor`** | Acceptance + Cross-Task Integration + Audit Compliance | The approved plan, the opt-in issue tracker (MCP), and `docs/{adr,bdr}/`. |
 
 ---
 
-## 3. Bundled `blind-edge-hunter` Subagent
+## 3. The Four Agents
 
-Defined in `agents/blind-edge-hunter.md` with hard structural isolation:
+| Agent | Tools | MCP | Role |
+| :--- | :--- | :--- | :--- |
+| `@verifier` | `view_file`, `grep_search`, `find_by_name`, `run_command` | not inherited | Level 1 per-task check; never edits files |
+| `@blind-edge-hunter` | `grep_search`, `find_by_name`, `run_command` | not inherited | Phase 4 Reviewer A |
+| `@acceptance-auditor` | `view_file`, `grep_search`, `find_by_name`, `run_command` | inherited | Phase 4 Reviewer B |
+| `@doc-auditor` | `view_file`, `grep_search`, `find_by_name`, plus the three file-writing tools (`write_to_file`, `replace_file_content`, `multi_replace_file_content`) | inherited | Phase 3 documentation (ADR/BDR trail) |
 
-- `subagent: true`, `mainAgent: false`
-- `model: pro` (independent high-reasoning review tier)
-- `inheritMcp: false` (cannot query issue trackers or external context)
-- `commandExecutionPolicy: sandbox`
-- **Read-only tools only:** `view_file`, `grep_search`, `find_by_name`, `run_command` (never edits code)
+### The native `blind-edge-hunter`
+Defined in `agents/blind-edge-hunter.md`: `subagent: true`, `mainAgent: false`, `model: pro`, `commandExecutionPolicy: sandbox`, `inheritMcp: false`.
 
-### What `blind-edge-hunter` Hunts
-1. **Logic & Invariant Bugs:** Off-by-one errors, inverted conditions, broken error propagation, missing state transitions, silent data loss.
-2. **Edge Cases & Integration Seams:** Null/empty/zero/max inputs, partial failures, non-idempotent retries/timeouts, race conditions, cross-file contract mismatches.
-3. **Test Cheating / Goodhart Artifacts:** Over-mocking, tautological assertions, skipped tests, tests that still pass if core logic is inverted.
-4. **Policy Violations:** Narrative inline comments, `TODO`/`FIXME`, unjustified suppression pragmas (`@ts-ignore`, `eslint-disable`, `nolint`, `#[allow(...)]`).
+- It has **no file viewer** (no `view_file`) and no MCP. Its `run_command` is meant for `git diff` only.
+- It is **instructed**, not technically prevented, to stay inside the diff. It never edits code.
+- That is the reason a headless reviewer (below) is the stronger isolation: it receives the diff and nothing else.
+
+### What it hunts
+1. **Logic & invariant bugs:** off-by-one errors, inverted conditions, broken error propagation, missing state transitions, silent data loss.
+2. **Edge cases & integration seams:** null/empty/zero/max inputs, partial failures, non-idempotent retries, race conditions, cross-file contract mismatches.
+3. **Test cheating / Goodhart artifacts:** over-mocking, tautological assertions, skipped tests, tests that still pass if core logic is inverted.
+4. **Policy violations:** narrative inline comments, `TODO`/`FIXME`, unjustified suppression pragmas.
 
 ---
 
-## 4. `reviewRouting` Strategies & Headless Runner (`scripts/run-blind-review.mjs`)
+## 4. `reviewRouting` Strategies
 
-Configure your Phase 4 routing strategy during `/ignis-onboarding` (stored in `~/.ignis-broker/onboarding.json`):
+Chosen during `/ignis-onboarding` (stored in `onboarding.json`). Onboarding first asks whether you want an external cross-family reviewer at all; only a yes leads to the strategy and CLI questions.
 
-| `reviewRouting.strategy` | Behavior |
-| :--- | :--- |
-| **`antigravity_gemini_only`** *(default)* | Always invokes the bundled native `blind-edge-hunter` subagent. Zero external CLI requirements. |
-| **`antigravity_first`** | Invokes the bundled `blind-edge-hunter` subagent first. If Antigravity native quota runs out, runs `run-blind-review.mjs --base <sha> --backend auto --fallback` to use your configured headless CLI (`claude` or `codex`). |
-| **`headless_always`** | Runs `run-blind-review.mjs --base <sha> --backend auto` directly to save Antigravity native quota, falling back to native `blind-edge-hunter` **only** if `{ "fallbackToNative": true }` is returned. |
+| `reviewRouting.strategy` | Behavior | Enforced by a hook? |
+| :--- | :--- | :--- |
+| **`antigravity_gemini_only`** *(default)* | Always invokes the bundled native `blind-edge-hunter`. No external CLI needed. | No |
+| **`antigravity_first`** | Invokes the native `blind-edge-hunter` first. When native quota runs out, runs the runner with `--backend auto --fallback` to use your configured headless CLI. | No: only a `SessionStart` notice |
+| **`headless_always`** | Runs the headless reviewer first (`--backend auto`) to save native quota. The native `blind-edge-hunter` is allowed **only** after the runner reports `fallbackToNative: true`. | Yes: a `PreToolUse` gate denies the native reviewer without a fresh fallback state |
 
-### `scripts/run-blind-review.mjs` CLI Reference
+The hook does not make anyone run Phase 4. It reacts only when the native `blind-edge-hunter` is invoked under `headless_always` ([ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md), decision 1).
+
+---
+
+## 5. Headless Runner (`scripts/run-blind-review.mjs`)
 
 ```bash
-# Auto-route according to ~/.ignis-broker/onboarding.json
+# Auto-route according to onboarding.json
 node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto
 
-# Explicit fallback pass (used when antigravity_first native quota runs out)
+# Fallback pass under antigravity_first (native quota ran out)
 node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto --fallback
 
-# Force a specific backend and model
-node <plugin-root>/scripts/run-blind-review.mjs --base main --backend claude --model opus --effort high
-node <plugin-root>/scripts/run-blind-review.mjs --base main --backend codex --model <slug>
+# Print the native decision without spawning anything
+node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend native --json
 
-# Smoke-test CLI auth & entitlement before a slice
+# Check the CLI and your entitlement before a slice (spends real usage)
 node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
-node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend codex [--model <slug>]
 ```
 
-#### Supported Flags
-- `--base <git-ref>` — Base commit/branch for `git diff <base>...HEAD` (required unless `--smoke-test` or `--backend native`).
-- `--cwd <dir>` — Repository directory (defaults to `process.cwd()`).
-- `--backend <auto|native|claude|codex>` — Routing mode (default `auto`).
-- `--fallback` — Tells `auto` under `antigravity_first` to invoke the configured `headlessBackend`.
-- `--model <name>` — Override model slug (defaults to `opus` for Claude; omits `-m` for Codex config default unless set).
-- `--effort <level>` — Effort level for Claude Code (defaults to `onboarding.reviewRouting.effort` or `"high"`).
-- `--timeout-ms <ms>` — Subprocess timeout (default `180000` for reviews, `45000` for `--smoke-test`).
-- `--json` — Emit structured JSON result instead of raw review text.
-- `--smoke-test` — Sends `"Reply with the exact word: OK"` to verify auth/entitlement.
+### Flags
+- `--base <git-ref>`: base for `git diff <base>...HEAD` (required whenever a diff is collected; not needed for `--smoke-test` or `--backend native`).
+- `--cwd <dir>`: repository directory (default: the current directory).
+- `--backend <auto|native|claude|codex>`: routing mode (default `auto`). Anything else exits 1 with `unsupported backend: <name>`.
+- `--fallback`: lets `auto` under `antigravity_first` invoke the configured `headlessBackend`.
+- `--model <name>`, `--effort <level>`: overrides (Claude defaults to `opus`; effort defaults to the saved `reviewRouting.effort`, else `high`).
+- `--timeout-ms <ms>`: default `180000` for a review, `45000` for `--smoke-test`.
+- `--json`: structured output instead of the raw review text.
+- `--smoke-test`: requires `--backend claude` or `codex` (it exits 1 otherwise); sends a one-word prompt and prints `{ "ok": ..., "backend", "model", "output", "stderr" }`. It exits 0 even when `ok` is false, so read the JSON.
 
-### How Headless Isolation Works
-- **Claude Code (`claude`):** Invoked with `-p <single-line-prompt> --model <model> --effort <effort> --permission-mode dontAsk --allowedTools Read Grep Glob --strict-mcp-config --mcp-config '{"mcpServers":{}}' --no-session-persistence`, receiving the unified `git diff` on `stdin`. This preserves your Claude OAuth or API key auth while blocking all MCP servers and write tools.
-- **Codex CLI (`codex`):** Invoked with `[ -m <model> ] exec --sandbox read-only -c approval_policy="never" -`, receiving prompt + diff on `stdin`. During `--probe`, `ignis-broker` dynamically inspects `~/.codex/models_cache.json` and `~/.codex/config.toml` to surface available reasoning models.
-- **Empty diff short-circuit:** If `git diff <base>...HEAD` is empty (`0` bytes), the runner returns immediately without spawning an external CLI.
-- **Graceful fallback JSON:** If the external binary is missing, times out, or exits non-zero (e.g., quota exhausted), the runner emits `{ "useNative": true, "fallbackToNative": true, "reason": "..." }` so the Coordinator can seamlessly invoke the bundled `blind-edge-hunter` subagent.
+The environment variables `IGNIS_CLAUDE_CMD`, `IGNIS_CODEX_CMD` and `IGNIS_REVIEW_MAX_DIFF_BYTES` (default 20 MiB) are listed on [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
+
+### How headless isolation works
+- **Claude Code:** runs with the diff on standard input, **no tools** (`--tools ""`), no setting sources, slash commands disabled, `--strict-mcp-config` with an empty MCP config, and no session persistence. It sees only the diff.
+- **Codex CLI:** runs with `exec --sandbox read-only` and the prompt plus diff on standard input. Its flags have not been verified against every release.
+- **Empty diff:** a zero-byte diff returns at once without spawning a CLI (state `empty`).
+- **Graceful fallback:** a missing binary, a timeout, a non-zero exit, a diff over the size cap, or output without a verdict makes the runner print `{ "useNative": true, "fallbackToNative": true, "reason": "..." }`, so the Coordinator can then use the native `blind-edge-hunter`. For example, with a bad `IGNIS_CLAUDE_CMD` the reason reads `CLI binary not found: <name>`.
+- **Verdict contract:** the reviewer must end with one line, `Status: PASS` or `Status: ISSUES`. A reply with no such line is treated as a fallback, so a zero exit code alone never counts as a review.
 
 ---
 
-## 5. Reviewer B — `@acceptance-auditor`
+## 6. Per-Workspace Review State
 
-Runs at high-reasoning tier with full access to the plan, tracker, and `docs/{adr,bdr}/`:
-1. Verifies every planned task, issue, and BDD criterion is genuinely satisfied by code + passing behavioral tests.
-2. Verifies cross-task integration seams hold together end-to-end.
+The runner is the only writer of the review state; the `PreToolUse` gate is the reader.
+
+- One JSON file per git workspace root: `<dataDir>/blind-review/<sha256(key)>.json`. No shared marker, no lock.
+- Status is `fallback` (the headless reviewer gave no verdict; native review allowed), `reviewed` (a verdict came back) or `empty` (empty diff).
+- A state is fresh for **10 minutes** and only while it matches the workspace's current `HEAD`: a new commit voids it.
+- In a multi-root workspace every git root needs a fresh state, and native review is allowed only when at least one root is a `fallback`.
+- The runner writes state only with `--backend auto`, or when `--backend` equals the configured `headlessBackend`. For example, `--backend claude` under the default strategy writes nothing.
+
+Full rules: [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md) and [ADR-005](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-005-headless-blind-review-runners.md).
+
+---
+
+## 7. Reviewer B: `@acceptance-auditor`
+
+Runs at the high-reasoning tier with access to the plan, tracker and `docs/{adr,bdr}/`:
+1. Verifies every planned task, issue and BDD criterion is satisfied by code and passing behavioral tests.
+2. Verifies cross-task integration seams hold together end to end.
 3. Confirms every flagged `[ADR]`/`[BDR]` exists as its own file, is listed in `INDEX.md`, and is linked in the connected tracker (if enabled).
 4. Runs `/browser` verification on live UI flows whenever web/UI files changed.
 5. In **Critical Mode** (auth, concurrency, persistence, billing), runs incremental mutation testing on the diff (`ignis-tdd-bdd`).

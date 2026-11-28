@@ -1,20 +1,20 @@
 # Getting Started and Onboarding
 
-This guide covers installing `ignis-swarm`, completing the interactive `/ignis-onboarding` wizard, understanding the persisted `~/.ignis-broker/onboarding.json` state, and reconfiguring or resetting your setup later.
+This guide covers installing `ignis-swarm` v1.1.0, completing the interactive `/ignis-onboarding` wizard, the persisted `~/.ignis-broker/onboarding.json` state, and reconfiguring or resetting your setup later. The wizard itself is defined in [`skills/ignis-onboarding/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-onboarding/SKILL.md); this page summarizes it.
 
 ---
 
 ## 1. Prerequisites
 
 - **Google Antigravity** (App or `agy` CLI)
-- **Node.js `>= 20`** on `PATH` (used by all lifecycle hooks, the bundled MCP broker, and the headless blind review runner; zero npm dependencies required)
-- **Git** (used by `stop-gate.mjs`, `run-blind-review.mjs`, and repo-root discovery)
+- **Node.js 22 or newer** on `PATH` (used by all lifecycle hooks, the bundled MCP broker and the headless blind review runner; zero npm dependencies). See [ADR-009](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-009-node-22-minimum.md).
+- **Git** (used by `stop-gate.mjs`, `run-blind-review.mjs` and repo-root discovery)
 
 ---
 
 ## 2. Installing `ignis-swarm`
 
-### From GitHub (Recommended)
+### From GitHub
 
 ```bash
 agy plugin install https://github.com/magalz/ignis-swarm
@@ -35,124 +35,134 @@ agy plugin install .
 agy plugin list
 ```
 
-Expected entry:
-
-```text
-- ignis-swarm (enabled, 1.0.0)
-    Components: 10 skills, 1 agent, 1 rule, 1 MCP server, 5 hooks
-```
+You should see `ignis-swarm (enabled, 1.1.0)` with **10 skills, 4 agents, 1 rule, 5 hooks and 1 MCP server**. The four agents are `verifier`, `acceptance-auditor`, `doc-auditor` and `blind-edge-hunter`.
 
 ---
 
 ## 3. First-Run Onboarding (`/ignis-onboarding`)
 
-When you start your **first interactive user session** in a project workspace (a directory containing `.git`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`), `hooks/session-start.mjs` checks `~/.ignis-broker/onboarding.json`. If onboarding is not yet completed, it injects a one-time prompt instructing the agent to load `ignis-onboarding`.
+When you start your **first interactive user session** in a project workspace (a directory containing `.git`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`), `hooks/session-start.mjs` checks `onboarding.json`. While onboarding is not done, it injects a one-time `[ignis-swarm][First-Run Onboarding Required]` notice that tells the agent to load `ignis-onboarding` and names the exact broker CLI path to use.
 
-> **Subagent isolation:** `hooks/session-start.mjs` validates `isInteractiveUserSession(payload)` (requiring user input in the session and rejecting subagent payloads), so subagents and `/swarm` workers **never** receive onboarding prompts.
+Onboarding counts as done when `completed` is `true` **or** `skipped` is `true`.
 
-You can also invoke `/ignis-onboarding` manually at any time to reconfigure your setup.
+> **Subagent isolation:** subagents and `/swarm` workers never receive the onboarding notice; only main interactive sessions do.
 
-### Step 1 — Environment Probe
+You can also invoke `/ignis-onboarding` at any time to reconfigure.
 
-The wizard runs:
+In the examples below, `<broker>` stands for `node <plugin-root>/scripts/ignis-broker.mjs`.
+
+### Step 1: Environment Probe
 
 ```bash
-node <plugin-root>/scripts/ignis-broker.mjs onboarding --probe
+<broker> onboarding --probe [--cwd <repo>]
 ```
 
-This read-only probe collects:
-- **Discovered MCP servers** from `~/.gemini/config/mcp_config.json` (secrets redacted; `ignis-swarm_broker` itself excluded).
-- **Local CLI availability** (`claude`, `codex`, `memtrace`) using cross-platform PATH + Windows `PATHEXT` resolution.
-- **Dynamic Codex CLI models** from `~/.codex/models_cache.json` and `~/.codex/config.toml` (when Codex is installed).
-- **Current onboarding state** from `~/.ignis-broker/onboarding.json`.
+This read-only probe reports (secrets redacted):
+- **Discovered MCP servers** from `~/.gemini/config/mcp_config.json`, with `alreadyManaged`, `disabled` and `suggestedPerWorkspace` flags. The broker's own entry is excluded.
+- **Local CLI availability** (`claude`, `codex`, `memtrace`).
+- **Codex models** from `~/.codex/models_cache.json` and `~/.codex/config.toml`, when Codex is installed.
+- **`localBrokerConfig`:** `null` when the repository has no `.agents/ignis-broker.json`; otherwise its path, whether it is trusted, and its redacted servers.
 
-### Step 2 — The Interactive Questions (Q1–Q5)
+### Trust step (only when a repository-local broker config is untrusted)
 
-All choices are presented neutrally without pre-selected defaults:
+A repository can ship `.agents/ignis-broker.json`, and that file can start commands on your machine. The broker therefore ignores it until you trust that exact file:
+
+1. The wizard shows the file path and its redacted servers, and asks whether to trust it.
+2. On yes, it runs `<broker> trust --cwd <repo>`, which records the file's SHA-256. The permission hook always asks you to confirm `trust`, even when an agent runs it.
+3. On no, nothing changes: the broker keeps using the global config and reports the local one as untrusted.
+
+Editing the file afterwards voids the trust, and `${VAR}` references are never expanded in a local config. Details, limits and the file format: [[Resilient MCP Broker|Resilient-MCP-Broker]], [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) and [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
+
+### Step 2: The Interactive Questions (Q1 to Q6)
+
+Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q4**, then **Q5 and Q6 only if Q4 is Yes**.
 
 | Question | Mode | What it configures |
 | :--- | :--- | :--- |
-| **Q1 — MCP Broker** | Multi-select | Which discovered MCP servers `ignis-broker` should manage (`All discovered MCPs`, individual server names, or `None / skip`). Never mutates your existing `~/.gemini/config/mcp_config.json`. |
-| **Q2 — Opt-In Issue Trackers** | Multi-select | Connect `None`, **Linear**, **ItsAPlan**, and/or **GitHub Issues** for Phase 0 discovery and Phase 3 ADR/BDR mirroring. |
-| **Q3 — Opt-In Memtrace** | Single-select | Enable or disable Memtrace code-intelligence health checks in `SessionStart` and broker integration. |
-| **Q4 — Phase 4 Review Routing** | Single-select | Choose `antigravity_gemini_only`, `antigravity_first`, or `headless_always`. |
-| **Q5 — External CLI & Model** *(only if Q4 uses external CLIs)* | Single-select | Pick `claude` (Opus) or `codex` (Sol + probed model slug or Codex config default) and optionally run `--smoke-test` to verify auth immediately. |
+| **Q1: MCP Broker** | Multi-select | Which discovered MCP servers `ignis-broker` manages (all, individual names, or none). Never edits your `mcp_config.json`. |
+| **Q2: Opt-In Issue Trackers** | Multi-select | `None`, **Linear**, **ItsAPlan**, and/or **GitHub Issues / other connected MCP**, for Phase 0 discovery and Phase 3 ADR/BDR mirroring. |
+| **Q3: Opt-In Memtrace** | Single-select | Enables the `SessionStart` Memtrace health check and, when a `memtrace` MCP server is configured, routes it through the broker. |
+| **Q4: Cross-Family Blind Reviewer** | Single-select | Whether to use another model family (Claude Code CLI or Codex CLI) for the Phase 4 blind review. **No** saves `antigravity_gemini_only` and skips Q5 and Q6. |
+| **Q5: Routing Priority** *(only if Q4 = Yes)* | Single-select | `headless_always` (external CLI first; native only as a fallback) or `antigravity_first` (native first; external CLI when native quota runs out). |
+| **Q6: External CLI Backend** *(only if Q4 = Yes)* | Single-select | `claude` (Opus, effort `high`) or `codex` (a probed Sol model slug, or the Codex config default). Optionally runs a smoke test. |
 
-### Step 3 — Automatic Registration & Persistence
+The smoke test sends a one-word prompt to the chosen CLI and spends real usage:
+
+```bash
+node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
+```
+
+It exits 0 even when it fails, so read the printed `ok` field. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]].
+
+### Step 3: Automatic Registration and Persistence
 
 Based on your answers, the wizard runs the broker CLI to:
-1. Register selected MCPs into `~/.ignis-broker/servers.json` (`0o700` dir / `0o600` file permissions).
-2. Register HTTP tracker endpoints if requested (`add-http-mcp`), or surface the official Linear Marketplace plugin card.
-3. Save preferences to `~/.ignis-broker/onboarding.json` (`0o600`).
+
+1. **Register managed MCPs** with `register-mcp --all` or `register-mcp --servers a,b`, plus `--per-workspace <names>` for servers the probe marks `suggestedPerWorkspace`. Literal `env` and `headers` secrets move to `~/.ignis-broker/.env`. Same-named servers are replaced, so re-registering resets their `--per-workspace` and `--cli-fallback` settings.
+2. **Memtrace** (Q3 = Yes): registers an existing `memtrace` server per workspace with `--cli-fallback memtrace=memtrace`. The CLI cannot create a stdio server; if none was discovered, add Memtrace's MCP server to your client config and re-run onboarding.
+3. **Trackers:** `add-http-mcp linear https://mcp.linear.app/mcp --auth-env LINEAR_API_KEY`, or the official Linear Marketplace card, or `add-http-mcp itsaplan <url> --auth-env ITSAPLAN_TOKEN`. The broker sends a static `Authorization: Bearer` header and runs no OAuth flow. Put the token in `~/.ignis-broker/.env` yourself; never paste it into chat.
+4. **Persist the answers** to `onboarding.json` (see below).
 
 ---
 
 ## 4. `onboarding.json` Schema
 
-Default location: `~/.ignis-broker/onboarding.json` (overridable via `IGNIS_BROKER_HOME` or `IGNIS_BROKER_DATA`).
+Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_BROKER_HOME` or `IGNIS_BROKER_DATA`).
 
 ```json
 {
   "version": 1,
   "completed": true,
   "skipped": false,
-  "completedAt": "2026-11-26T18:51:15.215Z",
-  "brokerManagedServers": [
-    "itsaplan",
-    "firecrawl",
-    "memtrace"
-  ],
-  "tracker": {
-    "kind": "itsaplan",
-    "mcpServer": "itsaplan"
-  },
+  "completedAt": null,
+  "brokerManagedServers": ["context7", "serena"],
+  "tracker": { "kind": "itsaplan", "mcpServer": "itsaplan" },
   "trackers": [
-    {
-      "kind": "itsaplan",
-      "mcpServer": "itsaplan"
-    }
+    { "kind": "itsaplan", "mcpServer": "itsaplan" },
+    { "kind": "linear", "mcpServer": "linear" }
   ],
-  "memtrace": {
-    "enabled": false
-  },
+  "memtrace": { "enabled": true },
   "reviewRouting": {
-    "strategy": "antigravity_first",
-    "headlessBackend": "claude",
+    "strategy": "headless_always",
+    "headlessBackend": "codex",
     "headlessModel": null,
     "effort": "high"
   },
-  "compaction": {
-    "transcriptThresholdKb": 550
-  }
+  "compaction": { "transcriptThresholdKb": 550 }
 }
 ```
 
 ### Key Fields
-- `tracker` / `trackers`: Primary tracker (backward-compatible) and full multi-tracker list (`kind`: `"none" | "linear" | "itsaplan" | "github"`).
-- `memtrace.enabled`: When `true`, `SessionStart` runs `memtrace status` (3s timeout) and `/plan` queries Memtrace for prior slice context.
-- `reviewRouting.strategy`:
-  - `"antigravity_gemini_only"` — Uses only the bundled `blind-edge-hunter` subagent.
-  - `"antigravity_first"` — Uses `blind-edge-hunter` first, falling back to `headlessBackend` if native quota is exhausted.
-  - `"headless_always"` — Uses `scripts/run-blind-review.mjs` directly, falling back to native `blind-edge-hunter` only on failure.
-- `compaction.transcriptThresholdKb`: Active transcript byte threshold (in KB, default `550`) used by `hooks/compaction-watch.mjs`.
+- `completed` / `skipped`: a save sets `completed: true` unless the input has `skipped: true`; an explicit `completed: false` is kept. `completedAt` is filled in when `null`. `--skip` stores `skipped: true, completed: false`.
+- `tracker` / `trackers`: the primary tracker and the full list. `kind` is exactly `none`, `linear`, `itsaplan`, `github` or `other` (lowercase).
+- `memtrace.enabled`: when `true`, `SessionStart` runs `memtrace status` (3 s timeout) and `/plan` queries Memtrace for prior slice context.
+- `reviewRouting.strategy`: `antigravity_gemini_only`, `antigravity_first` or `headless_always`. `headlessBackend` is `null`, `claude` or `codex`; `headlessModel` is a string or `null`; `effort` is a string. Behavior of each strategy: [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]].
+- `compaction.transcriptThresholdKb`: transcript size in KB (default `550`) that `hooks/compaction-watch.mjs` compares against. See [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
+- Unknown top-level keys are rejected, and each field is type-checked. Invalid JSON reports only a line and column, not the text.
 
 ---
 
 ## 5. Managing Onboarding via CLI
 
 ```bash
-# Inspect current saved onboarding state
-node <plugin-root>/scripts/ignis-broker.mjs onboarding --get
+# Inspect the saved onboarding state
+<broker> onboarding --get
 
-# Probe environment (MCPs, CLIs, Codex models) without changing state
-node <plugin-root>/scripts/ignis-broker.mjs onboarding --probe
+# Probe the environment without changing state
+<broker> onboarding --probe --cwd <repo>
 
-# Save/merge a partial JSON update
-node <plugin-root>/scripts/ignis-broker.mjs onboarding --save '{"compaction":{"transcriptThresholdKb":450}}'
+# Save from a file (preferred), or pipe the JSON on standard input
+<broker> onboarding --save-file <path-to-json>
+<broker> onboarding --stdin
 
-# Mark onboarding skipped (stops first-run prompts)
-node <plugin-root>/scripts/ignis-broker.mjs onboarding --skip
+# Save inline (merges a partial update)
+<broker> onboarding --save '{"compaction":{"transcriptThresholdKb":450}}'
 
-# Reset onboarding to trigger the first-run wizard on the next session
-node <plugin-root>/scripts/ignis-broker.mjs onboarding --reset
+# Mark onboarding skipped (counts as done; stops first-run prompts)
+<broker> onboarding --skip
+
+# Reset so the wizard runs again on the next session
+<broker> onboarding --reset
 ```
+
+Use only one of `--save`, `--save-file` and `--stdin` per call. Prefer `--save-file` or `--stdin` over `--save` on Windows PowerShell 5.1, which strips the inner double quotes of a native-command argument and breaks the JSON. A missing `--save-file` path exits 1.
