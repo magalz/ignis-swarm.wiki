@@ -69,7 +69,7 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 
 ### Native `blind-edge-hunter` denied under `headless_always`
 - **Cause:** the `PreToolUse` gate allows the native reviewer only after the runner recorded a fresh `fallback` for the workspace's current `HEAD` (fresh for 10 minutes; a new commit voids it).
-- **Fix:** run `node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto` first. If the headless reviewer gives no verdict, the runner records `fallback` and the native reviewer becomes allowed. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md).
+- **Fix:** run the command the deny lists for each git root first, `node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto --cwd "<root>"`. If the headless reviewer gives no verdict, the runner records `fallback` and the native reviewer becomes allowed. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md).
 
 ### Headless blind review (`claude` or `codex`) failed or hit quota
 - **Behavior:** `scripts/run-blind-review.mjs` returns `{ "useNative": true, "fallbackToNative": true, "reason": "..." }` so the Coordinator can fall back cleanly to the bundled `blind-edge-hunter` subagent.

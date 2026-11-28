@@ -109,6 +109,7 @@ The runner is the only writer of the review state; the `PreToolUse` gate is the 
 - One JSON file per git workspace root: `<dataDir>/blind-review/<sha256(key)>.json`. No shared marker, no lock.
 - Status is `fallback` (the headless reviewer gave no verdict; native review allowed), `reviewed` (a verdict came back) or `empty` (empty diff).
 - A state is fresh for **10 minutes** and only while it matches the workspace's current `HEAD`: a new commit voids it.
+- Uncommitted edits made after a review do not void it. After a `fallback`, the native reviewer reads the live diff; after `reviewed` or `empty`, the gate's deny lists the runner command for each git root, to run again when files changed since that review.
 - In a multi-root workspace every git root needs a fresh state, and native review is allowed only when at least one root is a `fallback`.
 - The runner writes state only with `--backend auto`, or when `--backend` equals the configured `headlessBackend`. For example, `--backend claude` under the default strategy writes nothing.
 
