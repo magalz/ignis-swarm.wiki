@@ -104,5 +104,5 @@ No. The entire plugin (hooks, MCP broker, onboarding CLI, blind review runner, a
 **Q: How do I run the plugin's own test suite and strict validation?**  
 ```bash
 agy plugin validate --strict .
-node --test --test-timeout=60000 tests/*.test.mjs
+node --test --test-timeout=180000 tests/*.test.mjs
 ```
