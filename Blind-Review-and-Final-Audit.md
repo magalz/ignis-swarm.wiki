@@ -1,6 +1,6 @@
 # Blind Review and Final Audit
 
-`ignis-swarm` v1.1.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests. The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
+`ignis-swarm` v1.2.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests, plus an optional **Phase 0 plan review runner** (`scripts/run-plan-review.mjs`). The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
 
 ---
 
@@ -125,3 +125,22 @@ Runs at the high-reasoning tier with access to the plan, tracker and `docs/{adr,
 3. Confirms every flagged `[ADR]`/`[BDR]` exists as its own file, is listed in `INDEX.md`, and is linked in the connected tracker (if enabled).
 4. Runs `/browser` verification on live UI flows whenever web/UI files changed.
 5. In **Critical Mode** (auth, concurrency, persistence, billing), runs incremental mutation testing on the diff (`ignis-tdd-bdd`).
+
+---
+
+## 8. Opt-In Phase 0 Plan Review (`scripts/run-plan-review.mjs`)
+
+Sharing the zero-dependency headless CLI layer (`scripts/lib/headless-cli.mjs`) with `run-blind-review.mjs`, `scripts/run-plan-review.mjs` supports an optional 1-pass pre-proposal plan review configured via `onboarding.json` (`planReview.strategy`: `disabled` | `native_subagent` | `native_first` | `headless_always`; default `effort: "medium"`):
+
+```bash
+# Review a plan file using onboarding.json settings
+node <plugin-root>/scripts/run-plan-review.mjs --plan <path-to-plan.md> --backend auto --json
+
+# Or pipe plan text on stdin
+cat plan.md | node <plugin-root>/scripts/run-plan-review.mjs --stdin --backend auto --json
+```
+
+- **Strict isolation from Phase 4:** never reads or writes `<dataDir>/blind-review/` state and never interacts with the `PreToolUse` subagent gate.
+- **Validation-first & bounded reads:** validates options and reads at most `DEFAULT_MAX_PLAN_BYTES` (`512 KiB`, overridable via `IGNIS_PLAN_REVIEW_MAX_BYTES`) incrementally using chunked `fs.readSync` (`limit + 1` bytes) plus a pre-read `fs.statSync` size check on files; exits `1` on empty or oversized input without falling back.
+- **No-repo-access headless execution:** Claude runs with `--tools ""`, `--setting-sources ""`, `--disable-slash-commands`, and an empty `--strict-mcp-config`; Codex runs `codex exec --skip-git-repo-check --sandbox read-only` inside a fresh empty temporary working directory (cleaned up in `finally`).
+- **Graceful native fallback:** missing binary, timeout, non-zero exit, or missing `Status: PASS | ISSUES` verdict returns `{ "useNative": true, "fallbackToNative": true, "reason": "..." }` with exit `0`. See [ADR-011](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-011-adaptive-planning-plan-review-and-mode-handoffs.md).

@@ -1,6 +1,6 @@
 # Lifecycle Hooks and Guardrails
 
-`ignis-swarm` v1.1.0 ships **5 zero-dependency Node.js lifecycle hooks** registered in `hooks.json` (Node 22 or newer, macOS, Linux and Windows). Whether a hook fails open or fails closed depends on its job: see [section 4](#4-fail-open-or-fail-closed-per-hook). The design is recorded in [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md).
+`ignis-swarm` v1.2.0 ships **5 zero-dependency Node.js lifecycle hooks** registered in `hooks.json` (Node 22 or newer, macOS, Linux and Windows). Whether a hook fails open or fails closed depends on its job: see [section 4](#4-fail-open-or-fail-closed-per-hook). The design is recorded in [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md), [ADR-010](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-010-ephemeral-workspace-state.md), and [ADR-011](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-011-adaptive-planning-plan-review-and-mode-handoffs.md).
 
 ---
 
@@ -19,13 +19,15 @@
 ## 2. Detailed Behavior per Hook
 
 ### `SessionStart` (`hooks/session-start.mjs`)
-Runs once at session start inside project workspaces (detected by `.git`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`). It can print these notices:
+Runs once at session start inside project workspaces (detected by `.git`, `.ignis-swarm`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`). It can print these notices:
 1. **`[ignis-swarm][First-Run Onboarding Required]`** (main interactive sessions only): shown while `onboarding.json` is not `completed`. Subagents and `/swarm` workers never see it. The notice carries redacted MCP/CLI probe summaries.
 2. **`[ignis-swarm][Phase 4 Review Routing]`** (interactive sessions under `headless_always` or `antigravity_first`): the exact `scripts/run-blind-review.mjs` path to use, with `model=none` when no backend is configured. It depends on the saved strategy, not on whether onboarding finished. Silent for subagents and for `antigravity_gemini_only`.
-3. **`[ignis-swarm][Memtrace]` / `[Memtrace Alert]`** (opt-in): only when `onboarding.completed === true` and `onboarding.memtrace.enabled === true`; runs `memtrace status` with a 3 s timeout.
-4. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
-5. **`[ignis-broker Alert]`:** validates `.agents/ignis-broker.json` in-process and reports a local config error (`Local config error detected`). An untrusted or changed config names the `trust` command to run.
-6. **`[ignis-broker Notice]`:** the latest fallback, taken from an already-running broker daemon with a 400 ms timeout. It never cold-starts the daemon inside the 5 s budget.
+3. **`[ignis-swarm][Phase 0 Plan Review]`** (interactive sessions under `planReview.strategy` of `headless_always` or `native_first`): surfaces the configured strategy, model, effort, and resolved `scripts/run-plan-review.mjs` path. Silent for subagents and for `disabled` / `native_subagent`.
+4. **`[ignis-swarm][Active Plan]` / `[Active Plan Alert]`** (interactive sessions only, pure-FS, zero-spawn): reads `.ignis-swarm/active/manifest.json` when status is `prepared` or `in_progress` and prints only validated metadata (`sliceId`, `goal`, `mode`, `status`, short `base` SHA) — never echoes `title` or file contents (prompt-injection-safe). Emits a static alert on corrupt JSON or symlink containment violations.
+5. **`[ignis-swarm][Memtrace]` / `[Memtrace Alert]`** (opt-in): only when `onboarding.completed === true` and `onboarding.memtrace.enabled === true`; runs `memtrace status` with a 3 s timeout.
+6. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
+7. **`[ignis-broker Alert]`:** validates `.agents/ignis-broker.json` in-process and reports a local config error (`Local config error detected`). An untrusted or changed config names the `trust` command to run.
+8. **`[ignis-broker Notice]`:** the latest fallback, taken from an already-running broker daemon with a 400 ms timeout. It never cold-starts the daemon inside the 5 s budget.
 
 ### `PreToolUse` (`hooks/pre-tool-use.mjs`)
 A small dispatcher. It sends `run_command` to the command rules (`hooks/command-rules.mjs`) and `invoke_subagent` to the subagent gate (`hooks/subagent-gate.mjs`, loaded lazily only for that tool). Any other tool gets no opinion.
@@ -51,9 +53,9 @@ A deterministic context-pressure reminder for interactive sessions (subagents ar
 - The notice tells the agent to pause at the end of the current step or wave, to tell the user to run `/compact` **manually through the slash menu**, and to emit only a copyable payload starting with `Preserve: ...` (active goal, modified files, key decisions, open blockers, exact next step). The `/compact` command itself never goes inside the block: a pasted `/compact` is sent as plain text. Rationale: ADR-006 decision 8.
 
 ### `Stop` (`hooks/stop-gate.mjs`)
-Runs on normal turn termination. It returns `decision: "continue"` with the findings if either check fails:
+Runs on normal turn termination (skips immediately when `executionNum > 1` so repeated hook continuations cannot loop indefinitely). It returns `decision: "continue"` with the findings if either check fails:
 1. **Unindexed ADR/BDR:** every `ADR-NNN*.md` in `docs/adr/` and `BDR-NNN*.md` in `docs/bdr/` must be listed in that directory's `INDEX.md` (matched by exact filename or word-bounded ID, so `ADR-0010` never masks `ADR-001`).
-2. **Banned diff shortcuts:** added lines in the unstaged and staged diffs (excluding `.md`/`.txt` and `hooks.test.*`) are scanned for `.only(`, `.skip(`, `#[ignore]`, `t.Skip(`, `@ts-ignore`/`@ts-nocheck`, `eslint-disable`, a bare `nolint`, and new `TODO`/`FIXME`. A diff over 64 MB is reported instead of scanned.
+2. **Banned diff shortcuts:** added lines in the unstaged and staged diffs (excluding `.md`/`.txt`, `hooks.test.*`, and `stop-gate.test.*`) are scanned for `.only(`, `.skip(`, `#[ignore]`, `t.Skip(`, `@ts-ignore`/`@ts-nocheck`, `eslint-disable`, a bare `nolint`, and new `TODO`/`FIXME`. A diff over 64 MB is reported instead of scanned.
 
 ---
 
@@ -100,8 +102,9 @@ Runtime state defaults to `~/.ignis-broker` with no configuration. These variabl
 | `IGNIS_BROKER_CMD` | *(unset: in-process check)* | `hooks/session-start.mjs` | External broker binary for the `SessionStart` status check |
 | `IGNIS_MCP_CONFIG_PATH` | `~/.gemini/config/mcp_config.json` | `hooks/session-start.mjs` | MCP config used for the first-run probe |
 | `IGNIS_MEMTRACE_CMD` | `memtrace` | `hooks/session-start.mjs`, broker CLI fallback | Binary for the opt-in `memtrace status` check and the broker's `memtrace` CLI fallback |
-| `IGNIS_CLAUDE_CMD` | `claude` | `scripts/run-blind-review.mjs` | Binary for the headless Claude Code reviewer |
-| `IGNIS_CODEX_CMD` | `codex` | `scripts/run-blind-review.mjs` | Binary for the headless Codex CLI reviewer |
+| `IGNIS_CLAUDE_CMD` | `claude` | `scripts/lib/headless-cli.mjs` (`run-blind-review.mjs`, `run-plan-review.mjs`) | Binary for the headless Claude Code reviewer |
+| `IGNIS_CODEX_CMD` | `codex` | `scripts/lib/headless-cli.mjs` (`run-blind-review.mjs`, `run-plan-review.mjs`) | Binary for the headless Codex CLI reviewer |
 | `IGNIS_REVIEW_MAX_DIFF_BYTES` | `20971520` (20 MiB) | `scripts/run-blind-review.mjs` | Largest diff the runner sends to a headless reviewer |
+| `IGNIS_PLAN_REVIEW_MAX_BYTES` | `524288` (512 KiB) | `scripts/run-plan-review.mjs` | Largest plan text accepted by the Phase 0 plan review runner |
 
 The compaction threshold is not an environment variable; it is `compaction.transcriptThresholdKb` in `onboarding.json`.

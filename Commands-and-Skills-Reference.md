@@ -1,6 +1,6 @@
 # Commands and Skills Reference
 
-`ignis-swarm` v1.1.0 bundles **10 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
+`ignis-swarm` v1.2.0 bundles **10 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
 
 In Google Antigravity, every skill in `skills/*/SKILL.md` is loaded via **progressive disclosure** (only its name and description sit in context until activated) and is also directly invocable from the `/` slash-command menu.
 
@@ -12,9 +12,11 @@ The core multi-wave workflow pairs **Antigravity's native commands** with `ignis
 
 | Command | Native or Plugin? | Role |
 | :--- | :--- | :--- |
-| **`/plan <goal>`** | Native Antigravity | Activates Antigravity planning mode and triggers `ignis-plan` (Phase 0). Produces an approval-gated plan artifact with YAGNI gate, frozen contracts, waves, BDD criteria, and the 2-step manual handoff. |
-| **`/compact`** | Native Antigravity | Compacts conversation history. You type it yourself through the slash menu, with the `Preserve: ...` payload the agent gave you in the same message; rules, skills, tools, MCPs and artifacts are never removed by `/compact`. An agent cannot run it for you. |
-| **`/swarm <instruction>`** | Native Antigravity | Activates Antigravity's native Swarm runtime & message board and triggers `ignis-swarm` (Phases 1–5). |
+| **`/plan <goal>`** | Native Antigravity | Activates Antigravity planning mode and triggers `ignis-plan` (Phase 0): silent 5-archetype triage, early mode selection (`Solo`, `/swarm`, `/boost`, `/teamwork`, `Mixed`), YAGNI gate, frozen contracts, optional 1-pass `run-plan-review.mjs`, post-approval Phase 0.5 `.ignis-swarm/active/` prep, and payload-only handoffs. |
+| **`/compact`** | Native Antigravity | Compacts conversation history. You type it yourself through the slash menu, with the slim `Preserve: ...` pointer payload the agent gave you in the same message; rules, skills, tools, MCPs and artifacts are never removed by `/compact`. An agent cannot run it for you. |
+| **`/swarm <instruction>`** | Native Antigravity | Activates Antigravity's native Swarm runtime & message board and triggers `ignis-swarm` (Phases 1–5), loading pre-baked briefs from `.ignis-swarm/active/` and archiving on completion. |
+| **`/boost <instruction>`** | Native Antigravity *(Paid plan)* | Deep single-track reasoning & verification mode; `/plan` adapts the plan and `.ignis-swarm/active/handoff.md` for `/boost` when chosen. |
+| **`/teamwork <instruction>`** | Native Antigravity *(Paid plan)* | Autonomous multi-agent team mode; `/plan` adapts the plan and `.ignis-swarm/active/handoff.md` for `/teamwork` when chosen. |
 
 ### Why You Must Use Native `/swarm` (Not `/ignis-swarm` Alone)
 
@@ -31,8 +33,8 @@ If you type **`/ignis-swarm`** directly without invoking native **`/swarm`**, th
 | Skill / Command | Triggered Automatically When... | Works Standalone via `/`? | Primary Output |
 | :--- | :--- | :--- | :--- |
 | **`/ignis-onboarding`** | First interactive session (onboarding neither `completed` nor `skipped`) or user asks to configure integrations | **Yes** | Updates `~/.ignis-broker/servers.json` & `onboarding.json`; asks to trust a repository-local broker config |
-| **`/ignis-plan`** | User invokes `/plan` or asks to plan an epic/feature/slice | **Yes** *(runs Phase 0 rules without native `/plan` UI)* | Approved slice plan + instructions for the 2-step manual `/compact` then `/swarm` handoff |
-| **`/ignis-swarm`** | User invokes native `/swarm` | **No** *(use native `/swarm` instead)* | Wave orchestration, `@verifier` gates, Phase 3 & Phase 4 closure |
+| **`/ignis-plan`** | User invokes `/plan` or asks to plan an epic/feature/slice | **Yes** *(runs Phase 0 rules without native `/plan` UI)* | Mode-adapted plan + post-approval `.ignis-swarm/active/` prep + payload-only `/compact` & mode launch handoffs |
+| **`/ignis-swarm`** | User invokes native `/swarm` | **No** *(use native `/swarm` instead)* | Pre-baked brief dispatch, wave orchestration, `@verifier` gates, cache-preserving escalation, Phase 3–5 closure & archival |
 | **`/ignis-broker`** | Agent calls managed MCP servers via `ignis-swarm_broker` | **Yes** | Broker MCP/CLI calls and daemon diagnostics |
 | **`/ignis-tdd-bdd`** | Implementing code or tests in a slice or task | **Yes** | Behavioral BDD tests + Red→Green→Refactor implementation |
 | **`/ignis-audit-docs`** | Phase 3 (`@doc-auditor`) or recording ADRs/BDRs/playbooks | **Yes** | `docs/adr/ADR-NNN-*.md`, `docs/bdr/BDR-NNN-*.md`, `INDEX.md`, optional tracker sync |

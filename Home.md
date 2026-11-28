@@ -1,6 +1,6 @@
 # Ignis Swarm Wiki
 
-Welcome to the official documentation for **`ignis-swarm`** (`v1.1.0`) — a zero-dependency, cross-platform, contract-driven `/swarm` engineering workflow plugin for **Google Antigravity**.
+Welcome to the official documentation for **`ignis-swarm`** (`v1.2.0`) — a zero-dependency, cross-platform, adaptive, contract-driven engineering workflow plugin for **Google Antigravity**.
 
 Use this Wiki for deep operational guides, exact CLI & configuration references, lifecycle hook specifications, and troubleshooting. For a concise quickstart, see the main [README](https://github.com/magalz/ignis-swarm#readme).
 
@@ -22,7 +22,7 @@ Use this Wiki for deep operational guides, exact CLI & configuration references,
 - [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]] — Exact behavior of all 5 lifecycle hooks, the `PreToolUse` command rules and host decision table, which hooks fail open or closed, and every environment variable.
 
 ### Architecture & Troubleshooting
-- [[Architecture, Troubleshooting and FAQ|Architecture-Troubleshooting-and-FAQ]] — The 8 core principles, ADR summaries (`ADR-001` to `ADR-009`), common failure modes & fixes, and FAQ.
+- [[Architecture, Troubleshooting and FAQ|Architecture-Troubleshooting-and-FAQ]] — The 8 core principles, ADR summaries (`ADR-001` to `ADR-011`), common failure modes & fixes, and FAQ.
 
 ---
 
@@ -30,11 +30,11 @@ Use this Wiki for deep operational guides, exact CLI & configuration references,
 
 | Page | Focus |
 | :--- | :--- |
-| [[Getting-Started-and-Onboarding]] | Installation, `/ignis-onboarding` Q1–Q6, local-config trust, `onboarding.json` schema, CLI state management |
-| [[Commands-and-Skills-Reference]] | Native `/plan` & `/swarm`, all 10 skills, trigger matrix, standalone usage examples |
-| [[Five-Phase-Swarm-Workflow]] | Phase 0–5 mechanics, 5-field nuclear brief, model routing tiers, manual compaction handoffs |
+| [[Getting-Started-and-Onboarding]] | Installation, `/ignis-onboarding` Q1–Q6 + Q7–Q8, local-config trust, `onboarding.json` schema (`executionModes`, `planReview`), CLI state management |
+| [[Commands-and-Skills-Reference]] | Native `/plan`, `/compact`, `/swarm`, `/boost`, `/teamwork`, all 10 skills, trigger matrix, standalone usage examples |
+| [[Five-Phase-Swarm-Workflow]] | Adaptive Phase 0 (5 archetypes, early mode selection, Phase 0.5 `.ignis-swarm/active/`), 5-field nuclear briefs, cache-preserving escalation, pointer compaction handoffs |
 | [[TDD-BDD-and-Audit-Documentation]] | Red-Green-Refactor, anti-over-mocking, mutation testing, 1-file ADRs/BDRs, tracker profiles |
-| [[Blind-Review-and-Final-Audit]] | `@verifier`, `blind-edge-hunter`, 4 agents, `reviewRouting`, `run-blind-review.mjs` (Claude/Codex), per-workspace review state |
+| [[Blind-Review-and-Final-Audit]] | `@verifier`, `blind-edge-hunter`, 4 agents, `reviewRouting`, `run-blind-review.mjs` & `run-plan-review.mjs` (Claude/Codex), per-workspace review state |
 | [[Resilient-MCP-Broker]] | Daemon architecture, 4 meta-tools, 15 CLI commands, config precedence, Windows `.cmd` support |
-| [[Lifecycle-Hooks-and-Guardrails]] | Exact rules for all 5 hooks, command rules, fail-open or closed per hook, audit JSONL logs, `compaction-watch`, `stop-gate`, env vars |
-| [[Architecture-Troubleshooting-and-FAQ]] | 8 principles, ADR index, troubleshooting playbook, FAQ |
+| [[Lifecycle-Hooks-and-Guardrails]] | Exact rules for all 5 hooks (including `[Active Plan]` & `[Phase 0 Plan Review]` notices, `stop-gate` guard), command rules, fail-open or closed per hook, env vars |
+| [[Architecture-Troubleshooting-and-FAQ]] | 8 principles, ADR index (`ADR-001`–`ADR-011`), troubleshooting playbook, FAQ |

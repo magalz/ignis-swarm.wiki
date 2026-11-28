@@ -1,6 +1,6 @@
 # Architecture, Troubleshooting and FAQ
 
-This page describes `ignis-swarm` v1.1.0 (Node 22 or newer).
+This page describes `ignis-swarm` v1.2.0 (Node 22 or newer).
 
 ---
 
@@ -34,6 +34,8 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-007** | Trust Gate for Repository-Local Broker Configs | [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) |
 | **ADR-008** | Per-Workspace Review State and Explicit Verdict Contract | [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md) |
 | **ADR-009** | Node.js 22 Minimum and the CI Matrix | [ADR-009](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-009-node-22-minimum.md) |
+| **ADR-010** | Ephemeral Workspace State (`.ignis-swarm/`) | [ADR-010](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-010-ephemeral-workspace-state.md) |
+| **ADR-011** | Adaptive Planning, Opt-In Phase 0 Plan Review, and Mode-Adapted Handoffs | [ADR-011](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-011-adaptive-planning-plan-review-and-mode-handoffs.md) |
 
 ---
 
@@ -78,6 +80,14 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
   node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
   node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend codex
   ```
+
+### `[ignis-swarm][Active Plan Alert] .ignis-swarm/active/manifest.json is invalid or unreadable`
+- **Cause:** `.ignis-swarm/active/manifest.json` contains corrupt JSON, fails schema validation, or `.ignis-swarm/` / `active/` / `manifest.json` is a symlink escaping the workspace root.
+- **Fix:** Inspect status via `node <plugin-root>/scripts/ignis-workspace.mjs status --cwd <repo> --json`, or archive/replace the stale state (`archive --reason abandoned` or `write-manifest --replace`).
+
+### `/swarm` worktree workers cannot read `.ignis-swarm/active/briefs/`
+- **Cause:** `.ignis-swarm/` is self-ignored (`*` in `.ignis-swarm/.gitignore`), so git worktrees (`workspace: "share"`) do not inherit `.ignis-swarm/active/`.
+- **Fix:** The Coordinator reads each pre-baked brief from the main checkout and posts its full text verbatim onto the `/swarm` message board. Archive `.ignis-swarm/active/` from the main checkout in Phase 5.
 
 ### Want to re-run `/ignis-onboarding` from scratch
 - Run `/ignis-onboarding` directly in chat, or reset the state file via CLI:
