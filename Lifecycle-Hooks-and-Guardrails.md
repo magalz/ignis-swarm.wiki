@@ -20,11 +20,12 @@
 
 ### `SessionStart` (`hooks/session-start.mjs`)
 Runs once at session start inside project workspaces (detected by `.git`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`). It can print these notices:
-1. **`[ignis-swarm][First-Run Onboarding Required]`** (main interactive sessions only): shown while `onboarding.json` is not `completed`. Subagents and `/swarm` workers never see it. The notice carries redacted MCP/CLI probe summaries, including the status of a repository-local broker config (trusted or not).
+1. **`[ignis-swarm][First-Run Onboarding Required]`** (main interactive sessions only): shown while `onboarding.json` is not `completed`. Subagents and `/swarm` workers never see it. The notice carries redacted MCP/CLI probe summaries.
 2. **`[ignis-swarm][Phase 4 Review Routing]`** (interactive sessions under `headless_always` or `antigravity_first`): the exact `scripts/run-blind-review.mjs` path to use, with `model=none` when no backend is configured. It depends on the saved strategy, not on whether onboarding finished. Silent for subagents and for `antigravity_gemini_only`.
 3. **`[ignis-swarm][Memtrace]` / `[Memtrace Alert]`** (opt-in): only when `onboarding.completed === true` and `onboarding.memtrace.enabled === true`; runs `memtrace status` with a 3 s timeout.
 4. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
-5. **`[ignis-broker Notice]`:** validates `.agents/ignis-broker.json` in-process (an untrusted or changed local config is reported with the `trust` command to run) and asks an already-running broker daemon, with a 400 ms timeout, for recent fallbacks. It never cold-starts the daemon inside the 5 s budget.
+5. **`[ignis-broker Alert]`:** validates `.agents/ignis-broker.json` in-process and reports a local config error (`Local config error detected`). An untrusted or changed config names the `trust` command to run.
+6. **`[ignis-broker Notice]`:** the latest fallback, taken from an already-running broker daemon with a 400 ms timeout. It never cold-starts the daemon inside the 5 s budget.
 
 ### `PreToolUse` (`hooks/pre-tool-use.mjs`)
 A small dispatcher. It sends `run_command` to the command rules (`hooks/command-rules.mjs`) and `invoke_subagent` to the subagent gate (`hooks/subagent-gate.mjs`, loaded lazily only for that tool). Any other tool gets no opinion.
@@ -34,7 +35,7 @@ A small dispatcher. It sends `run_command` to the command rules (`hooks/command-
 - **Asks the user first (`force_ask`):** other force pushes (a bare `git push --force`, and `--force-with-lease` to any branch), `git push --mirror`, `git clean -f`, command lines nested or large enough that the parser stops analysing them, and `ignis-broker trust` (so an agent cannot accept a repository's local broker config on its own; see [[Resilient MCP Broker|Resilient-MCP-Broker]]).
 - **Limits:** a best-effort pattern scan of the command text, not a sandbox. It cannot see a command assembled at run time or hidden inside a script file. See the "Command guard" section of [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
 
-**Subagent gate.** Only under `reviewRouting.strategy: "headless_always"` and only for the `blind-edge-hunter` subagent: the call is denied unless the per-workspace review state records a fresh runner `fallback` for the current `HEAD` (or the headless review already completed for every root). Details in [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md). It does not force a review to happen: a model that never reviews is not stopped.
+**Subagent gate.** Only under `reviewRouting.strategy: "headless_always"` and only for the `blind-edge-hunter` subagent: the call is denied unless every git root has a fresh review state for its current `HEAD` and at least one of them is `fallback`. If every root is already `reviewed` or `empty`, the native reviewer is denied too. Details in [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md). It does not force a review to happen: a model that never reviews is not stopped.
 
 ### `PostToolUse` (`hooks/post-tool-use.mjs`)
 Appends one JSON line per `edit_file`, `write_file` or `run_command` call to `<dataDir>/audit/<conversationId>.jsonl` (default `~/.ignis-broker/audit/`).
@@ -98,7 +99,7 @@ Runtime state defaults to `~/.ignis-broker` with no configuration. These variabl
 | `IGNIS_BROKER_DATA` | `$IGNIS_BROKER_HOME` | broker CLI, hooks, runner | Daemon lock/info, `onboarding.json`, `trusted-local-configs.json`, `audit/`, `spill/`, `blind-review/` |
 | `IGNIS_BROKER_CMD` | *(unset: in-process check)* | `hooks/session-start.mjs` | External broker binary for the `SessionStart` status check |
 | `IGNIS_MCP_CONFIG_PATH` | `~/.gemini/config/mcp_config.json` | `hooks/session-start.mjs` | MCP config used for the first-run probe |
-| `IGNIS_MEMTRACE_CMD` | `memtrace` | `hooks/session-start.mjs` | Binary for the opt-in `memtrace status` check |
+| `IGNIS_MEMTRACE_CMD` | `memtrace` | `hooks/session-start.mjs`, broker CLI fallback | Binary for the opt-in `memtrace status` check and the broker's `memtrace` CLI fallback |
 | `IGNIS_CLAUDE_CMD` | `claude` | `scripts/run-blind-review.mjs` | Binary for the headless Claude Code reviewer |
 | `IGNIS_CODEX_CMD` | `codex` | `scripts/run-blind-review.mjs` | Binary for the headless Codex CLI reviewer |
 | `IGNIS_REVIEW_MAX_DIFF_BYTES` | `20971520` (20 MiB) | `scripts/run-blind-review.mjs` | Largest diff the runner sends to a headless reviewer |

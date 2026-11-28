@@ -155,7 +155,7 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
 <broker> onboarding --save-file <path-to-json>
 <broker> onboarding --stdin
 
-# Save inline (merges a partial update)
+# Save inline (merges a partial update, and marks onboarding completed unless you pass "completed": false)
 <broker> onboarding --save '{"compaction":{"transcriptThresholdKb":450}}'
 
 # Mark onboarding skipped (counts as done; stops first-run prompts)
