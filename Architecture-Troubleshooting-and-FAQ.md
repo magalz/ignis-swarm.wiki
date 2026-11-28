@@ -30,10 +30,10 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-003** | Per-Workspace Process Pooling and Cross-Platform Tree Cleanup | [ADR-003](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-003-per-workspace-pooling-and-cross-platform-cleanup.md) |
 | **ADR-004** | Opt-In Onboarding and Deterministic Compaction Checkpoints | [ADR-004](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-004-onboarding-and-compaction-checkpoints.md) |
 | **ADR-005** | Cross-Platform Headless Blind Review Runners | [ADR-005](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-005-headless-blind-review-runners.md) |
-| **ADR-006** | Enforced Phase 4 Blind Review Routing, command rules and per-hook fail-open or fail-closed | [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md) |
-| **ADR-007** | Trust Gate for Repository-Local Broker Config | [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) |
-| **ADR-008** | Per-Workspace Review State and Verdict Contract | [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md) |
-| **ADR-009** | Node 22 Minimum | [ADR-009](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-009-node-22-minimum.md) |
+| **ADR-006** | Enforced Phase 4 Blind Review Routing, 2-Stage Onboarding QOL & Payload-Only Slash Handoffs | [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md) |
+| **ADR-007** | Trust Gate for Repository-Local Broker Configs | [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) |
+| **ADR-008** | Per-Workspace Review State and Explicit Verdict Contract | [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md) |
+| **ADR-009** | Node.js 22 Minimum and the CI Matrix | [ADR-009](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-009-node-22-minimum.md) |
 
 ---
 
@@ -96,7 +96,7 @@ Antigravity exposes every `skills/*/SKILL.md` in the `/` autocomplete menu (with
 No. `hooks/session-start.mjs` checks `isInteractiveUserSession(payload)` and suppresses onboarding notices on all subagents and `/swarm` workers.
 
 **Q: Does `ignis-swarm` modify my `~/.gemini/config/mcp_config.json`?**  
-Never. `discover-mcp`, `register-mcp`, and `import-mcp` only read `~/.gemini/config/mcp_config.json` and write broker-managed definitions to `~/.ignis-broker/servers.json`.
+Never. `discover-mcp`, `register-mcp`, and `import-mcp` only read `~/.gemini/config/mcp_config.json` and write broker-managed definitions to `~/.ignis-broker/servers.json`. `register-mcp` and `import-mcp` also move literal `env` and header secrets out of that file into `~/.ignis-broker/.env`.
 
 **Q: Does `ignis-swarm` require `npm install` or external packages?**  
 No. The entire plugin (hooks, MCP broker, onboarding CLI, blind review runner, and test suite) is 100% zero-dependency Node.js ESM (Node 22 or newer).

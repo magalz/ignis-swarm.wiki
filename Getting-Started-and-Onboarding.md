@@ -99,7 +99,7 @@ It exits 0 even when it fails, so read the printed `ok` field. See [[Blind Revie
 Based on your answers, the wizard runs the broker CLI to:
 
 1. **Register managed MCPs** with `register-mcp --all` or `register-mcp --servers a,b`, plus `--per-workspace <names>` for servers the probe marks `suggestedPerWorkspace`. Literal `env` and `headers` secrets move to `~/.ignis-broker/.env`. Same-named servers are replaced, so re-registering resets their `--per-workspace` and `--cli-fallback` settings.
-2. **Memtrace** (Q3 = Yes): registers an existing `memtrace` server per workspace with `--cli-fallback memtrace=memtrace`. The CLI cannot create a stdio server; if none was discovered, add Memtrace's MCP server to your client config and re-run onboarding.
+2. **Memtrace** (Q3 = Yes): registers an existing `memtrace` server per workspace with `--cli-fallback memtrace=memtrace`, so that when the Memtrace MCP server cannot start the broker answers `find`, `callers`, `callees` and `impact` calls through the local `memtrace` CLI. The CLI cannot create a stdio server; if none was discovered, add Memtrace's MCP server to your client config and re-run onboarding.
 3. **Trackers:** `add-http-mcp linear https://mcp.linear.app/mcp --auth-env LINEAR_API_KEY`, or the official Linear Marketplace card, or `add-http-mcp itsaplan <url> --auth-env ITSAPLAN_TOKEN`. The broker sends a static `Authorization: Bearer` header and runs no OAuth flow. Put the token in `~/.ignis-broker/.env` yourself; never paste it into chat.
 4. **Persist the answers** to `onboarding.json` (see below).
 
