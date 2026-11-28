@@ -22,6 +22,7 @@ Key design properties (see [ADR-001](https://github.com/magalz/ignis-swarm/blob/
 - **Concurrent cold-start deduplication:** parallel calls to an idle backend share one in-flight connection, and live config edits invalidate pools through `configDigest`.
 - **Windows `.cmd`/`.bat` support:** npm/Node `.cmd` shims are unwrapped to `process.execPath` with `shell: false`; other `.cmd`/`.bat` calls reject CR, LF, NUL and double quotes.
 - **Process-tree cleanup:** orphaned backend trees are reaped on eviction or daemon shutdown.
+- **Safe stop and replace:** the daemon is started with `--data-dir <dir>`. `stop` and a version replacement first ask the daemon to shut down, and hard-kill it only if its command line shows the same data dir, so a reused pid of another daemon is never killed. A daemon started by an older version has no `--data-dir`: if it ignores the shutdown request, stop it by hand once.
 
 ---
 
@@ -93,7 +94,7 @@ A `.agents/ignis-broker.json` can start processes, so a cloned repository's conf
 
 ```bash
 <broker> trust --cwd <repo>            # review the printed servers, then trust the exact bytes
-<broker> trust --list                  # each entry is ok, changed or missing
+<broker> trust --list                  # each entry is trusted, changed or missing
 <broker> trust --cwd <repo> --json
 <broker> trust --cwd <repo> --revoke
 ```
@@ -181,5 +182,5 @@ Use the key `servers`, not `mcpServers`: a file with the wrong key parses as zer
 
 - **Secrets move to `.env`.** `import-mcp` and `register-mcp` put literal `env` and header values into `~/.ignis-broker/.env` as `IGNIS_<SERVER>_<KEY>` and leave a `${VAR}` reference in `servers.json` (for example a Context7 key becomes `IGNIS_CONTEXT7_CONTEXT7_API_KEY`). A value with CR or LF is rejected. A server you write into `servers.json` by hand keeps whatever you typed.
 - **Expansion is global-only.** `${VAR}` is expanded from `.env` first, then the process environment, in the global `servers.json` only.
-- **Error masking.** Errors the broker returns (stdio, HTTP, MCP and fallback errors, and what `status` shows) mask expanded `${VAR}` values, header values, URL credentials and query values, and stdio `env` values of 4 or more characters as `***`. Shorter values are not masked, and a secret an upstream server echoes in an unknown shape is not either. `import-mcp --dry-run` redacts differently: every value becomes `***REDACTED***`. Details: SECURITY.md, "Secrets".
+- **Error masking.** Errors the broker returns (stdio, HTTP, MCP and fallback errors, and what `status` shows) mask expanded `${VAR}` values, header values, URL credentials and query values, and stdio `env` values of 4 or more characters as `***`. Shorter values are not masked, and a secret an upstream server echoes in an unknown shape is not either. Printed configs are redacted differently: `import-mcp --dry-run`, `trust` and `onboarding --probe` show every `env` and header value as `***REDACTED***`, whatever its length, and the URL without credentials, query or fragment. Details: SECURITY.md, "Secrets".
 - **Spill-to-file truncation.** When a tool output exceeds `maxOutputBytes` or `maxOutputLines` (unless `full: true`), the broker writes the full response to `~/.ignis-broker/spill/` and returns a compact preview plus `_meta: { truncated: true, spillPath: "..." }`, so agents can read targeted line ranges without flooding their context.

@@ -53,7 +53,7 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 
 ### `[ignis-broker Alert] Local config error detected ... Global fallback config is active`
 - **Cause:** Your repository's `.agents/ignis-broker.json` is invalid, **untrusted**, or **changed since it was trusted** (the reason is in the parentheses; `status` prints the same text as `local_config_error`).
-- **Fix:** For invalid JSON, validate the file with a JSON linter. For an untrusted or changed file, review it, then run `node <plugin-root>/scripts/ignis-broker.mjs trust --cwd <repo>`; `trust --list` shows each recorded file as `ok`, `changed` or `missing`. The broker uses `~/.ignis-broker/servers.json` meanwhile, so your workflow isn't blocked. See [[Resilient MCP Broker|Resilient-MCP-Broker]].
+- **Fix:** For invalid JSON, validate the file with a JSON linter. For an untrusted or changed file, review it, then run `node <plugin-root>/scripts/ignis-broker.mjs trust --cwd <repo>`; `trust --list` shows each recorded file as `trusted`, `changed` or `missing`. The broker uses `~/.ignis-broker/servers.json` meanwhile, so your workflow isn't blocked. See [[Resilient MCP Broker|Resilient-MCP-Broker]].
 
 ### A local broker config is trusted but lists no servers
 - **Cause:** the file uses the key `mcpServers` instead of `servers`. It parses as zero servers without an error, and `trust` still succeeds.
