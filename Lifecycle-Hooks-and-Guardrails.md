@@ -1,6 +1,6 @@
 # Lifecycle Hooks and Guardrails
 
-`ignis-swarm` v1.1.0 ships **5 zero-dependency Node.js lifecycle hooks** registered in `hooks.json` (Node 22 or newer, macOS, Linux and Windows). Whether a hook fails open or fails closed depends on its job: see [section 4](#4-fail-open-or-fail-closed-per-hook). The design is recorded in [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md).
+`ignis-swarm` v1.3.0 ships **5 zero-dependency Node.js lifecycle hooks** registered in `hooks.json` (Node 22 or newer, macOS, Linux and Windows). Whether a hook fails open or fails closed depends on its job: see [section 4](#4-fail-open-or-fail-closed-per-hook). The design is recorded in [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md).
 
 ---
 
@@ -19,13 +19,15 @@
 ## 2. Detailed Behavior per Hook
 
 ### `SessionStart` (`hooks/session-start.mjs`)
-Runs once at session start inside project workspaces (detected by `.git`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`). It can print these notices:
+Runs once at session start inside project workspaces (detected by `.git`, `.ignis-swarm`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`). It can print these notices:
 1. **`[ignis-swarm][First-Run Onboarding Required]`** (main interactive sessions only): shown while `onboarding.json` is not `completed`. Subagents and `/swarm` workers never see it. The notice carries redacted MCP/CLI probe summaries.
-2. **`[ignis-swarm][Phase 4 Review Routing]`** (interactive sessions under `headless_always` or `antigravity_first`): the exact `scripts/run-blind-review.mjs` path to use, with `model=none` when no backend is configured. It depends on the saved strategy, not on whether onboarding finished. Silent for subagents and for `antigravity_gemini_only`.
-3. **`[ignis-swarm][Memtrace]` / `[Memtrace Alert]`** (opt-in): only when `onboarding.completed === true` and `onboarding.memtrace.enabled === true`; runs `memtrace status` with a 3 s timeout.
-4. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
-5. **`[ignis-broker Alert]`:** validates `.agents/ignis-broker.json` in-process and reports a local config error (`Local config error detected`). An untrusted or changed config names the `trust` command to run.
-6. **`[ignis-broker Notice]`:** the latest fallback, taken from an already-running broker daemon with a 400 ms timeout. It never cold-starts the daemon inside the 5 s budget.
+2. **`[ignis-swarm][Memtrace]` / `[Memtrace Alert]`** (opt-in): only when `onboarding.completed === true` and `onboarding.memtrace.enabled === true`; runs `memtrace status` with a 3 s timeout.
+3. **`[ignis-swarm][Phase 0 Plan Review]`** (main interactive sessions only and only when `planReview.strategy` is `headless_always`): names the resolved `scripts/run-plan-review.mjs` runner, backend, model and effort. With no backend configured it says so and points to `/ignis-onboarding`.
+4. **`[ignis-swarm][Phase 4 Review Routing]`** (interactive sessions under `headless_always` or `antigravity_first`): the exact `scripts/run-blind-review.mjs` path to use, with `model=none` when no backend is configured. It depends on the saved strategy, not on whether onboarding finished. Silent for subagents and for `antigravity_gemini_only`.
+5. **`[ignis-swarm][Active Plan]` / `[Active Plan Alert]`** (main interactive sessions only): when `.ignis-swarm/active/manifest.json` is `prepared` or `in_progress`, reports the slice ID, goal archetype, mode, status, short base SHA and the plan's age in days. It tells the agent to ask you whether to resume before acting on it, and gives the `ignis-workspace archive` command to abandon it. An invalid or unreadable manifest prints the `[Active Plan Alert]` variant instead, with the same archive command.
+6. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
+7. **`[ignis-broker Alert]`:** validates `.agents/ignis-broker.json` in-process and reports a local config error (`Local config error detected`). An untrusted or changed config names the `trust` command to run.
+8. **`[ignis-broker Notice]`:** the latest fallback, taken from an already-running broker daemon with a 400 ms timeout. It never cold-starts the daemon inside the 5 s budget.
 
 ### `PreToolUse` (`hooks/pre-tool-use.mjs`)
 A small dispatcher. It sends `run_command` to the command rules (`hooks/command-rules.mjs`) and `invoke_subagent` to the subagent gate (`hooks/subagent-gate.mjs`, loaded lazily only for that tool). Any other tool gets no opinion.
@@ -51,9 +53,9 @@ A deterministic context-pressure reminder for interactive sessions (subagents ar
 - The notice tells the agent to pause at the end of the current step or wave, to tell the user to run `/compact` **manually through the slash menu**, and to emit only a copyable payload starting with `Preserve: ...` (active goal, modified files, key decisions, open blockers, exact next step). The `/compact` command itself never goes inside the block: a pasted `/compact` is sent as plain text. Rationale: ADR-006 decision 8.
 
 ### `Stop` (`hooks/stop-gate.mjs`)
-Runs on normal turn termination. It returns `decision: "continue"` with the findings if either check fails:
+Runs on normal turn termination. It returns `decision: "continue"` with the findings if either check fails, but blocks **at most twice per user turn** (`executionNum` `0` and `1`). On a third or later attempt in the same turn it still runs both checks; if issues remain it writes them to stderr and the turn ends, so the problem is reported but not enforced. The loop-breaker and its evidence are recorded in [ADR-012](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-012-stop-gate-loop-breaker.md).
 1. **Unindexed ADR/BDR:** every `ADR-NNN*.md` in `docs/adr/` and `BDR-NNN*.md` in `docs/bdr/` must be listed in that directory's `INDEX.md` (matched by exact filename or word-bounded ID, so `ADR-0010` never masks `ADR-001`).
-2. **Banned diff shortcuts:** added lines in the unstaged and staged diffs (excluding `.md`/`.txt` and `hooks.test.*`) are scanned for `.only(`, `.skip(`, `#[ignore]`, `t.Skip(`, `@ts-ignore`/`@ts-nocheck`, `eslint-disable`, a bare `nolint`, and new `TODO`/`FIXME`. A diff over 64 MB is reported instead of scanned.
+2. **Banned diff shortcuts:** added lines in the unstaged and staged diffs (excluding `.md`/`.markdown`/`.txt`; no test file is exempt any more) are scanned for `.only(`, `.skip(`, `#[ignore]`, `t.Skip(`, `@ts-ignore`/`@ts-nocheck`, `eslint-disable`, a bare `nolint`, and new `TODO`/`FIXME`. A diff over 64 MB is reported instead of scanned.
 
 ---
 
@@ -83,7 +85,7 @@ So the hook never grants approval. The dispatcher's "no opinion" output is exact
 | `PreToolUse` command rules | **Closed** on a match (`deny` or `force_ask`), and `force_ask` for a command too nested or large to analyse. Open for an empty command or any other tool. |
 | `PreToolUse` subagent gate | **Closed** (`deny`) under `headless_always`: for `blind-edge-hunter` when there is no fresh `fallback` state or on any git or state error, and for any call whose subagent type is missing or blank. **Open** when the strategy is another one, the subagent is another agent, the onboarding state is unreadable, or the gate module fails to load. |
 | `PreToolUse` dispatcher | Open on an unreadable payload or an internal error (it prints the no-opinion string). If the process itself crashes, the host fails the call. |
-| `PostToolUse`, `Stop`, `SessionStart`, `PostInvocation` | **Open**: on any error they print `{}` and do nothing. `Stop` only asks the agent to continue when its scan finds issues. |
+| `PostToolUse`, `Stop`, `SessionStart`, `PostInvocation` | **Open**: on any error they print `{}` and do nothing. `Stop` asks the agent to continue only when its scan finds issues and it has not already blocked twice this turn. |
 
 The asymmetry is deliberate: only the two checks whose job is to stop something can hold an action. The accepted cost is that an unreadable onboarding state, or a gate that cannot load, switches the review gate off.
 

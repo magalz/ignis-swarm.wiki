@@ -1,6 +1,6 @@
 # Commands and Skills Reference
 
-`ignis-swarm` v1.1.0 bundles **10 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
+`ignis-swarm` v1.3.0 bundles **10 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
 
 In Google Antigravity, every skill in `skills/*/SKILL.md` is loaded via **progressive disclosure** (only its name and description sit in context until activated) and is also directly invocable from the `/` slash-command menu.
 
@@ -12,7 +12,7 @@ The core multi-wave workflow pairs **Antigravity's native commands** with `ignis
 
 | Command | Native or Plugin? | Role |
 | :--- | :--- | :--- |
-| **`/plan <goal>`** | Native Antigravity | Activates Antigravity planning mode and triggers `ignis-plan` (Phase 0). Produces an approval-gated plan artifact with YAGNI gate, frozen contracts, waves, BDD criteria, and the 2-step manual handoff. |
+| **`/plan <goal>`** | Native Antigravity | Activates Antigravity planning mode and triggers `ignis-plan` (Phase 0). Silently triages the goal into Bootstrap, Build / Change or Investigate (or stops at the Split Gate), picks one of the four execution modes early (`Solo`, `/swarm`, `/boost`, `/teamwork`; the last two need a paid plan), drafts a mode-native plan with the YAGNI gate, frozen contracts, BDD criteria and audit flags (waves for `/swarm`), optionally runs one plan review, and after approval emits a pointer handoff. |
 | **`/compact`** | Native Antigravity | Compacts conversation history. You type it yourself through the slash menu, with the `Preserve: ...` payload the agent gave you in the same message; rules, skills, tools, MCPs and artifacts are never removed by `/compact`. An agent cannot run it for you. |
 | **`/swarm <instruction>`** | Native Antigravity | Activates Antigravity's native Swarm runtime & message board and triggers `ignis-swarm` (Phases 1–5). |
 
@@ -31,7 +31,7 @@ If you type **`/ignis-swarm`** directly without invoking native **`/swarm`**, th
 | Skill / Command | Triggered Automatically When... | Works Standalone via `/`? | Primary Output |
 | :--- | :--- | :--- | :--- |
 | **`/ignis-onboarding`** | First interactive session (onboarding neither `completed` nor `skipped`) or user asks to configure integrations | **Yes** | Updates `~/.ignis-broker/servers.json` & `onboarding.json`; asks to trust a repository-local broker config |
-| **`/ignis-plan`** | User invokes `/plan` or asks to plan an epic/feature/slice | **Yes** *(runs Phase 0 rules without native `/plan` UI)* | Approved slice plan + instructions for the 2-step manual `/compact` then `/swarm` handoff |
+| **`/ignis-plan`** | User invokes `/plan` or asks to plan an epic/feature/slice | **Yes** *(runs Phase 0 rules without native `/plan` UI)* | Mode-native approved plan, optional plan-review verdict, `.ignis-swarm/active/` created by `prepare`, and payload-only launch instructions |
 | **`/ignis-swarm`** | User invokes native `/swarm` | **No** *(use native `/swarm` instead)* | Wave orchestration, `@verifier` gates, Phase 3 & Phase 4 closure |
 | **`/ignis-broker`** | Agent calls managed MCP servers via `ignis-swarm_broker` | **Yes** | Broker MCP/CLI calls and daemon diagnostics |
 | **`/ignis-tdd-bdd`** | Implementing code or tests in a slice or task | **Yes** | Behavioral BDD tests + Red→Green→Refactor implementation |
@@ -43,7 +43,25 @@ If you type **`/ignis-swarm`** directly without invoking native **`/swarm`**, th
 
 ---
 
-## 3. Standalone Playbook Examples
+## 3. Workspace State CLI (`scripts/ignis-workspace.mjs`)
+
+`/plan` and `/swarm` keep the active slice in the self-ignored `.ignis-swarm/` folder of the main checkout. The CLI creates and reads that state: `node <plugin-root>/scripts/ignis-workspace.mjs <command> [options]`.
+
+| Command | What it does |
+| :--- | :--- |
+| `init` | Creates `.ignis-swarm/` (with its self-ignoring `.gitignore`) and prints the root, state dir, branch and base SHA. |
+| `write-manifest` | Writes `.ignis-swarm/active/manifest.json` from `--file <path>` or `--stdin`; `--auto-git` fills `baseSha` and `branch`, and `--replace` archives any existing active plan as `superseded` before writing. |
+| `prepare` | Validates the manifest, plan and optional brief files and creates `.ignis-swarm/active/` atomically: `manifest.json`, `plan.md`, and, when `--briefs-dir` is passed, `briefs/<task-id>.md`. It archives any earlier plan first. |
+| `set-status <prepared\|in_progress>` | Updates the active manifest's status. |
+| `read-file <rel-path>` | Prints a file from the active plan (for example `plan.md` or a brief). |
+| `status` | Prints the active manifest, or `no active plan`. |
+| `archive` | Moves the active plan to `.ignis-swarm/archive/<stamp>-<sliceId>`, with an optional `--reason <text>`. It exits 1 when there is no active plan unless `--allow-missing` is passed. |
+
+Every command accepts `--cwd <dir>`, and every command except `read-file` accepts `--json`; `--help` prints the usage. See [ADR-010](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-010-ephemeral-workspace-state.md) and [ADR-015](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-015-atomic-plan-creation-with-prepare.md).
+
+---
+
+## 4. Standalone Playbook Examples
 
 ### Standalone Bug Fix (`/ignis-bug-fix`)
 

@@ -1,6 +1,6 @@
 # Blind Review and Final Audit
 
-`ignis-swarm` v1.1.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests. The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
+`ignis-swarm` v1.3.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests. The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
 
 ---
 
@@ -53,7 +53,7 @@ Defined in `agents/blind-edge-hunter.md`: `subagent: true`, `mainAgent: false`, 
 
 ## 4. `reviewRouting` Strategies
 
-Chosen during `/ignis-onboarding` (stored in `onboarding.json`). Onboarding first asks whether you want an external cross-family reviewer at all; only a yes leads to the strategy and CLI questions.
+Chosen during `/ignis-onboarding` (stored in `onboarding.json`). Onboarding first asks whether you want an external cross-family reviewer at all; a yes leads to the Phase 4 strategy question, and the external-CLI question is also asked when Phase 0 plan review is `headless_always`.
 
 | `reviewRouting.strategy` | Behavior | Enforced by a hook? |
 | :--- | :--- | :--- |

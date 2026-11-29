@@ -1,6 +1,6 @@
 # Architecture, Troubleshooting and FAQ
 
-This page describes `ignis-swarm` v1.1.0 (Node 22 or newer).
+This page describes `ignis-swarm` v1.3.0 (Node 22 or newer).
 
 ---
 
@@ -34,6 +34,13 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-007** | Trust Gate for Repository-Local Broker Configs | [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) |
 | **ADR-008** | Per-Workspace Review State and Explicit Verdict Contract | [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md) |
 | **ADR-009** | Node.js 22 Minimum and the CI Matrix | [ADR-009](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-009-node-22-minimum.md) |
+| **ADR-010** | Ephemeral Self-Ignored Workspace State (.ignis-swarm/) | [ADR-010](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-010-ephemeral-workspace-state.md) |
+| **ADR-011** | Adaptive Planning, Phase 0 Plan Review, and Mode Handoffs | [ADR-011](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-011-adaptive-planning-plan-review-and-mode-handoffs.md) |
+| **ADR-012** | Stop-Gate Loop-Breaker by Observed Host Payloads and No File-Name Exemption | [ADR-012](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-012-stop-gate-loop-breaker.md) |
+| **ADR-013** | Remove Mixed, Deep Review, Completed Status and Handoff Files, with Read-Accept and Write-Refuse | [ADR-013](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-013-removed-planning-surface-read-accept-write-refuse.md) |
+| **ADR-014** | Three Plan-Review Strategies and an Inert `--fallback` Flag | [ADR-014](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-014-three-plan-review-strategies.md) |
+| **ADR-015** | Atomic Active-Plan Creation with `prepare` | [ADR-015](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-015-atomic-plan-creation-with-prepare.md) |
+| **ADR-016** | One Closure Step for Every Execution Mode and Single-Source Launch Payloads | [ADR-016](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-016-one-closure-all-execution-modes.md) |
 
 ---
 
@@ -62,6 +69,7 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 ### `Stop` hook blocks turn exit with `Unindexed decision file` or `detected ...`
 - **Cause:** Either a new `docs/adr/ADR-NNN-*.md` / `docs/bdr/BDR-NNN-*.md` file was not added to `INDEX.md`, or your staged/unstaged git diff introduced a banned shortcut (`.only(`, `.skip(`, `#[ignore]`, `t.Skip`, `@ts-ignore`, `eslint-disable`, bare `// nolint`, or `TODO`/`FIXME`).
 - **Fix:** Add the missing row to `INDEX.md` or remove the shortcut from your diff; the hook clears automatically on the next turn.
+- **After two blocks in one turn:** the gate has already blocked twice, so a third or later attempt runs the same checks but does not block again. It writes the remaining issues to stderr and lets the turn end, so a persistent issue is reported but not enforced. See [ADR-012](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-012-stop-gate-loop-breaker.md).
 
 ### `PreToolUse` blocked a git command
 - **Cause:** the `PreToolUse` command rules (`hooks/command-rules.mjs`) deny `--no-verify` (and `commit -n`), a `core.hooksPath` override, force pushes naming `main`/`master`, deleting them on a remote, `git reset --hard`, and root or home deletion. They ask for your confirmation (`force_ask`) on other force pushes, `git push --mirror`, `git clean -f`, `ignis-broker trust`, and command lines too nested or large to analyse.

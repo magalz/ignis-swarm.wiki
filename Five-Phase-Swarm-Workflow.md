@@ -4,9 +4,9 @@
 
 ```mermaid
 flowchart TD
-    P0["Phase 0: /plan (ignis-plan)\nDiscovery · YAGNI Gate · Frozen Contracts · Atomic Waves"]
-    H1["Handoff step 1: you run /compact with a Preserve payload"]
-    H2["Handoff step 2: you run /swarm with the execute text"]
+    P0["Phase 0: /plan (ignis-plan)\n3 Archetypes · Split Gate · Mode Select\nYAGNI · Optional Plan Review\nprepare -> .ignis-swarm/active/"]
+    H1["Handoff step 1: /compact with a Preserve pointer"]
+    H2["Handoff step 2: launch the chosen mode with its payload\n(Solo continues in-session)"]
     W0["Wave 0: Deletions & Shared Contracts"]
     WN["Wave 1..N: Parallel Nuclear Workers\n(5-Field Brief · Exclusive Files · BDD+TDD)"]
     V["Per-Task @verifier\n(Scope · Red->Green · Anti-Mock · Coverage)"]
@@ -20,34 +20,43 @@ flowchart TD
     CW -->|"All waves PASS"| P3 --> P4 --> P5
 ```
 
+The diagram shows the `/swarm` path. `Solo` continues in the same conversation after the pointer, and `/boost` and `/teamwork` run their own execution after the same Phase 0 and handoff; all three end with the shared closure step described below.
+
 ---
 
-## Phase 0 — Slice Planning (`/plan` → `ignis-plan`)
+## Phase 0 — Adaptive Planning (`/plan` → `ignis-plan`)
 
-Run on a **High-Reasoning Planning** model tier before spawning any workers.
+Run on a **High-Reasoning Planning** model tier before any execution. The full archetype and mode tables live in [`skills/ignis-plan/references/`](https://github.com/magalz/ignis-swarm/tree/main/skills/ignis-plan/references).
 
-1. **Deterministic Discovery:**
-   - Map callers, callees, and blast radius via targeted symbol search (and connected code-intelligence MCPs if available).
-   - If `onboarding.json` has `memtrace.enabled === true`, query Memtrace for prior slice context/gotchas.
-   - If `onboarding.json` has `tracker.kind !== "none"`, inspect the target epic/issues.
-   - Read `docs/adr/INDEX.md` and `docs/bdr/INDEX.md` (if present); open only individual decision files touching this slice.
-2. **Mandatory YAGNI & Subtract-Before-You-Add Gate:**
-   - **Subtract first:** Dead code, redundant adapters, duplicate validators, or unused flags to delete/simplify *before* adding new code.
-   - **Explicitly out of scope:** Speculative abstractions and premature generalizations cut from the slice.
-3. **Freeze Interface Contracts:**
-   - When 2+ parallel workers interact across modules, lock exact types, signatures, error variants, and payloads in the plan.
-   - Schedule a **Wave 0** task to commit shared contracts/deletions first so parallel workers cannot drift.
-4. **Decompose into Non-Colliding Waves of Nuclear Tasks:**
-   Each nuclear task covers **1 cohesive responsibility (1–3 files, 0 interface ambiguity)** with:
-   - **Task / Issue ID** (`T0.1`, `T1.1`, or tracker ID)
-   - **Exclusive Files** (no two workers in the same wave share a file)
-   - **Model Tier** (Standard Coding default, or Mechanical allowlist only)
-   - **BDD Criteria** (1–3 observable `Given / When / Then` scenarios + edge cases)
-   - **Audit Flags** (`[ADR]`, `[BDR]`, or `[PLAYBOOK]`)
-5. **Mandatory 2-Step Post-`/plan` Handoff:**
-   Agents cannot launch native slash commands, so you type `/compact` and `/swarm` yourself through the slash menu (a pasted `/compact` or `/swarm` line is sent as plain text). Phase 0 therefore ends with prose instructions and **payload-only** text blocks, pre-filled with the real live slice state (never `<placeholder>` text):
-   - **Step 1:** run `/compact` from the slash menu, with a `Preserve: ...` payload (issue IDs, approved waves and file ownership, frozen contracts, BDD criteria, `[ADR]`/`[BDR]` flags) in the same message.
-   - **Step 2:** run `/swarm` from the slash menu, with `Execute the approved plan starting at Wave 0/1 using ignis-swarm.` in the same message.
+1. **Silent triage and deterministic discovery:**
+   - Classify the goal silently into one of **three archetypes**: **Bootstrap** (greenfield setup, or adding repository governance and decision indexes), **Build / Change** (features, fixes, refactors, epics, replans; composable modifiers `+Fix`, `+Refactor`, `+Epic`, `+Replan`), or **Investigate** (read-only root-cause or whole-repository audits, delegated to `ignis-investigate`, normally without a manifest). The **Split Gate** is a stop, not an archetype: for several unrelated goals, propose 2–N slices, ask which one to plan first, and write no manifest.
+   - Map callers, callees and blast radius via targeted symbol search (and connected code-intelligence MCPs if available). If `onboarding.json` has `memtrace.enabled === true`, query Memtrace for prior slice context; if `trackers` is non-empty, inspect the target epic/issues; read `docs/adr/INDEX.md` and `docs/bdr/INDEX.md` and open only the decision files touching this slice.
+   - Prompt the user only when the intent is genuinely ambiguous or the Split Gate triggers.
+
+2. **Early mode selection (before drafting the plan):** choose one of four execution modes — **Solo**, **`/swarm`**, **`/boost`** *(Paid plan)* or **`/teamwork`** *(Paid plan)* — taking `executionModes.paidPlan` into account. A small cohesive change takes the Solo fast path with no question. When the work needs two modes, plan, run and archive the first slice, then run `/plan` again for the second; there is no combined mode.
+
+3. **Mode-native plan and the YAGNI gate:**
+   - **Subtract first:** dead code, redundant adapters, duplicate validators, or unused flags to delete/simplify *before* adding new code.
+   - **Explicitly out of scope:** speculative abstractions and premature generalizations cut from the slice.
+   - **Freeze interface contracts** when 2+ modules/workers interact, and schedule a **Wave 0** task to land shared contracts/deletions first.
+   - **For `/swarm` only:** decompose into non-colliding waves of nuclear tasks (1–3 files, exclusive file ownership, model tier per task) with BDD criteria and audit flags. `Solo`, `/boost` and `/teamwork` get their own mode-native shapes and never worker briefs.
+
+4. **Optional one-pass plan review:** send the draft plan text on stdin to `node "<plugin-root>/scripts/run-plan-review.mjs" --stdin --backend auto --json`. `planReview.strategy` decides what runs: `disabled` records `SKIPPED`, `native_subagent` runs exactly one fresh-context native reviewer, and `headless_always` uses the configured external CLI. The reviewer checks internal consistency, contract ambiguity, wave collisions, edge cases and security, YAGNI, and BDD testability, and ends with `Status: PASS` or `Status: ISSUES`. Valid fixes go into a short **Plan Review Delta**; the verdict (`PASS`, `ISSUES` or `SKIPPED`) is stored in the manifest as `planReviewVerdict`. The review is skipped for Investigate and the Solo fast path.
+
+5. **Post-approval `prepare` and the mandatory 2-step handoff:**
+   Only after explicit user approval, run:
+   ```bash
+   node "<plugin-root>/scripts/ignis-workspace.mjs" prepare --manifest <manifest.json> --plan <plan.md> [--briefs-dir <folder>] --auto-git --cwd "<repo root>"
+   ```
+   `prepare` validates everything and creates `.ignis-swarm/active/` atomically: `manifest.json`, `plan.md`, and for `/swarm` one `briefs/<task-id>.md` per task holding **only that task's variable fields** (never the fixed template text). It archives any earlier plan first, so `+Replan` needs nothing special. A Solo fast path may skip `prepare` when execution continues in the same conversation.
+
+   Agents cannot launch native slash commands, so you type `/compact` and the mode's command yourself through the slash menu (a pasted `/compact` or `/swarm` line is sent as plain text). Phase 0 therefore ends with prose and **payload-only** text blocks, pre-filled with the real live slice state (never `<placeholder>` text):
+   - **Step 1:** run `/compact` from the slash menu, with a `Preserve: ...` pointer payload (active plan at `.ignis-swarm/active/manifest.json`, slice ID, mode, branch, `baseSha`, tracker IDs, and the exact next action) in the same message.
+   - **Step 2:** launch the chosen mode from the slash menu with its payload:
+     - **`/swarm`:** `Execute the approved plan at .ignis-swarm/active/manifest.json starting at Wave 0/1 using ignis-swarm.`
+     - **`/boost`:** the focused spec in `.ignis-swarm/active/plan.md` with the branch and `baseSha`, followed by TDD, the verification rubric and the closure step.
+     - **`/teamwork`:** the objectives and verification rubric in `.ignis-swarm/active/plan.md` with the workspace root, branch, `baseSha`, integrity mode and the closure step.
+     - **Solo:** no slash launch; continue in the conversation, or paste the execute text after `/compact`.
 
 ---
 
@@ -56,6 +65,8 @@ Run on a **High-Reasoning Planning** model tier before spawning any workers.
 The **`/swarm` Coordinator** does **not** write production code itself — it dispatches waves, enforces contracts, tracks state, manages compaction checkpoints, and judges verification reports.
 
 ### Mandatory 5-Field Nuclear Worker Brief
+
+For `/swarm`, `prepare` writes one brief file per task under `.ignis-swarm/active/briefs/`. The Coordinator reads each file and fills the five-field template below with its fields (worker name, task ID and title, objective, owned files, frozen contracts, BDD criteria, audit flags, check command and model tier), then posts the **full brief** on the board; workers never read `.ignis-swarm/` from disk.
 
 Every coding or mechanical worker brief posted to the `/swarm` board must contain:
 
@@ -95,7 +106,7 @@ Keeping Coordinator context lean preserves attention and prevents drift across l
 > **Key Antigravity behavior:** `/compact` **never removes** `AGENTS.md`/`GEMINI.md` rules, skills, built-in tools, MCP servers, artifacts, or live subagents. Only preserve **dynamic workflow state** (issue IDs, completed SHAs, remaining tasks, frozen contracts, rejected approaches, pending ADR/BDR notes).
 
 ### Hard Checkpoints (Always Compact)
-1. **Post-`/plan`** (2-step handoff before `/swarm`)
+1. **Post-`/plan`** (pointer handoff before the mode launch)
 2. **Pre-Phase 4** (after all coding waves + `@doc-auditor`, before final 3-lens audit)
 3. **Post-Slice / Post-PR Merge** (before starting the next `/plan`)
 
@@ -111,4 +122,6 @@ Keeping Coordinator context lean preserves attention and prevents drift across l
 
 - **Phase 3 (`@doc-auditor`):** Writes 1 file per flagged `[ADR]`/`[BDR]`, updates `INDEX.md` (enforced by `stop-gate.mjs`), and mirrors/comments in your opt-in issue tracker if enabled. See [[TDD-BDD-and-Audit-Documentation]].
 - **Phase 4 (3-Lens Final Audit):** Runs the blind review (the native `@blind-edge-hunter` or a headless reviewer, per `reviewRouting`; diff-only by instruction or by construction) and `@acceptance-auditor` (full plan/tracker/ADR access). See [[Blind-Review-and-Final-Audit]].
-- **Phase 5 (Closure):** Fixes proven `HIGH`/`MEDIUM` findings, re-verifies, presents a concise Audit Summary (waves, issues, ADRs/BDRs, observed coverage, verdict), tells you to run `/compact` manually through the slash menu, and emits a pre-filled `Preserve: ...` payload for the closed slice.
+- **Phase 5 (Closure):** Fixes proven `HIGH`/`MEDIUM` findings, re-verifies, archives `.ignis-swarm/active/` from the main checkout, presents a concise Audit Summary (waves, issues, ADRs/BDRs, observed coverage, verdict), tells you to run `/compact` manually through the slash menu, and emits a pre-filled `Preserve: ...` payload for the closed slice.
+
+**Closure in the other modes:** `Solo`, `/boost` and `/teamwork` end with the same closure step in their launch payload, in this order: write and index the ADR/BDR files the plan flagged, run `ignis-review` scaled to the change (one quick pass for a small change, the full review for a large one), and archive the active plan when `prepare` created one. `/swarm` does the same work in its Phases 3 to 5.
