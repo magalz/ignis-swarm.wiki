@@ -50,8 +50,8 @@ If you type **`/ignis-swarm`** directly without invoking native **`/swarm`**, th
 | Command | What it does |
 | :--- | :--- |
 | `init` | Creates `.ignis-swarm/` (with its self-ignoring `.gitignore`) and prints the root, state dir, branch and base SHA. |
-| `write-manifest` | Writes `.ignis-swarm/active/manifest.json` from `--file <path>` or `--stdin`; `--auto-git` fills `baseSha` and `branch`, and `--replace` archives any existing active plan as `superseded` before writing. |
-| `prepare` | Validates the manifest, plan and optional brief files and creates `.ignis-swarm/active/` atomically: `manifest.json`, `plan.md`, and, when `--briefs-dir` is passed, `briefs/<task-id>.md`. It archives any earlier plan first. |
+| `write-manifest` | Writes `.ignis-swarm/active/manifest.json` from `--file <path>` or `--stdin`; `--auto-git` fills `baseSha` and `branch`, and `--replace` archives any existing active plan as `superseded` before writing. When the active plan has the same `sliceId`, its `baseSha` and `branch` are kept unless the new manifest sets them. |
+| `prepare` | Validates the manifest, plan and optional brief files and creates `.ignis-swarm/active/` atomically: `manifest.json`, `plan.md`, and, when `--briefs-dir` is passed, `briefs/<task-id>.md`. It archives any earlier plan first and, for the same `sliceId`, keeps that plan's `baseSha` and `branch` unless the new manifest sets them. Dot-files, `Thumbs.db` and `desktop.ini` in the briefs folder are ignored. If the last step fails, the earlier plan is put back. |
 | `set-status <prepared\|in_progress>` | Updates the active manifest's status. |
 | `read-file <rel-path>` | Prints a file from the active plan (for example `plan.md` or a brief). |
 | `status` | Prints the active manifest, or `no active plan`. |
