@@ -43,13 +43,14 @@ Runs once at session start inside project workspaces (detected by `.git`, `.igni
 7. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
 8. **`[ignis-broker Alert]`:** validates `.agents/ignis-broker.json` in-process and reports a local config error (`Local config error detected`). An untrusted or changed config names the `trust` command to run.
 9. **`[ignis-broker Notice]`:** the latest fallback, taken from an already-running broker daemon with a 400 ms timeout. It never cold-starts the daemon inside the 5 s budget.
+10. **`[ignis-swarm][Update Available]`** *(opt-in, main interactive sessions only)*: runs only when `onboarding.updateAlerts.enabled === true` and `IGNIS_DISABLE_UPDATE_CHECK` is unset/falsy. Uses a bounded 1200 ms `HEAD` redirect check (24-hour cache TTL, 6-hour error backoff) inside the 3500 ms `SessionStart` check budget. Emits **0 tokens** when disabled, up-to-date, snoozed, skipped, non-interactive, or offline; when a newer stable version is available, injects a compact end-of-turn directive instructing the agent to present 4 strictly neutral choices via `ask_question` (**Install now**, **Remind me tomorrow**, **Skip v\<latest\>**, **Disable update alerts**). See [ADR-019](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-019-opt-in-plugin-update-alerts.md).
 
 ### `PreToolUse` (`hooks/pre-tool-use.mjs`)
 A small dispatcher. It sends `run_command` to the command rules (`hooks/command-rules.mjs`) and `invoke_subagent` to the subagent gate (`hooks/subagent-gate.mjs`, loaded lazily only for that tool). Any other tool gets no opinion.
 
 **Command rules.** The list lives in `hooks/command-rules.mjs`:
 - **Denied:** `--no-verify` (and `commit -n`) or a `core.hooksPath` override on `commit`, `push`, `merge`, `rebase` and `cherry-pick`; plain force pushes whose refspec names `main` or `master`; deleting `main`/`master` on a remote; `git reset --hard`; deleting a filesystem root or home directory.
-- **Asks the user first (`force_ask`):** other force pushes (a bare `git push --force`, and `--force-with-lease` to any branch), `git push --mirror`, `git clean -f`, command lines nested or large enough that the parser stops analysing them, and `ignis-broker trust` (so an agent cannot accept a repository's local broker config on its own; see [[Resilient MCP Broker|Resilient-MCP-Broker]]).
+- **Asks the user first (`force_ask`):** other force pushes (a bare `git push --force`, and `--force-with-lease` to any branch), `git push --mirror`, `git clean -f`, command lines nested or large enough that the parser stops analysing them, `ignis-broker trust` (so an agent cannot accept a repository's local broker config on its own; see [[Resilient MCP Broker|Resilient-MCP-Broker]]), and `ignis-update.mjs install` (so an agent cannot reinstall or overwrite the plugin without explicit user confirmation; non-install subcommands such as `status`, `check`, `snooze`, `skip`, `enable`, and `disable` are allowed).
 - **Limits:** a best-effort pattern scan of the command text, not a sandbox. It cannot see a command assembled at run time or hidden inside a script file. See the "Command guard" section of [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
 
 **Subagent gate.** Only under `reviewRouting.strategy: "headless_always"` and only for the `blind-edge-hunter` subagent: the call is denied unless every git root has a fresh review state for its current `HEAD` and at least one of them is `fallback`. If every root is already `reviewed` or `empty`, the native reviewer is denied too, and the deny lists the runner command for each git root, to run again if files changed since that review. A call whose subagent type is missing or blank is denied under `headless_always`. Details in [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md). It does not force a review to happen: a model that never reviews is not stopped.
@@ -113,12 +114,16 @@ Runtime state defaults to `~/.ignis-broker` with no configuration. These variabl
 | Variable | Default | Used By | Purpose |
 | :--- | :--- | :--- | :--- |
 | `IGNIS_BROKER_HOME` | `~/.ignis-broker` | broker CLI, hooks | Root for `servers.json`, `.env` and the default data dir |
-| `IGNIS_BROKER_DATA` | `$IGNIS_BROKER_HOME` | broker CLI, hooks, runner | Daemon lock/info, `onboarding.json`, `trusted-local-configs.json`, `audit/`, `spill/`, `blind-review/` |
+| `IGNIS_BROKER_DATA` | `$IGNIS_BROKER_HOME` | broker CLI, hooks, runner, update CLI | Daemon lock/info, `onboarding.json`, `update-state.json`, `trusted-local-configs.json`, `audit/`, `spill/`, `blind-review/` |
 | `IGNIS_BROKER_CMD` | *(unset: in-process check)* | `hooks/session-start.mjs` | External broker binary for the `SessionStart` status check |
 | `IGNIS_MCP_CONFIG_PATH` | `~/.gemini/config/mcp_config.json` | `hooks/session-start.mjs` | MCP config used for the first-run probe |
 | `IGNIS_MEMTRACE_CMD` | `memtrace` | `hooks/session-start.mjs`, broker CLI fallback | Binary for the opt-in `memtrace status` check and the broker's `memtrace` CLI fallback |
 | `IGNIS_CLAUDE_CMD` | `claude` | `scripts/run-blind-review.mjs` | Binary for the headless Claude Code reviewer |
 | `IGNIS_CODEX_CMD` | `codex` | `scripts/run-blind-review.mjs` | Binary for the headless Codex CLI reviewer |
 | `IGNIS_REVIEW_MAX_DIFF_BYTES` | `20971520` (20 MiB) | `scripts/run-blind-review.mjs` | Largest diff the runner sends to a headless reviewer |
+| `IGNIS_DISABLE_UPDATE_CHECK` | *(unset)* | `hooks/session-start.mjs`, `scripts/ignis-update.mjs` | Set to `1` (or `true`/`yes`) to suppress all update checks regardless of `onboarding.json` |
+| `IGNIS_AGY_CMD` | `agy` | `scripts/ignis-update.mjs` | Override the `agy` CLI binary path used during plugin upgrades |
+| `IGNIS_PLUGIN_ROOT` | *(derived from script path)* | `scripts/ignis-update.mjs`, `hooks/session-start.mjs` | Override the plugin root directory (primarily for testing) |
+| `IGNIS_UPDATE_RELEASE_URL` | `https://github.com/magalz/ignis-swarm/releases/latest` | `scripts/lib/update-check.mjs` | Override the release redirect URL checked for newer versions (primarily for testing) |
 
 The compaction threshold is not an environment variable; it is `compaction.transcriptThresholdKb` in `onboarding.json`.

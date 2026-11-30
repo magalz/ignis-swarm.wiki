@@ -43,6 +43,7 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-016** | One Closure Step for Every Execution Mode and Single-Source Launch Payloads | [ADR-016](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-016-one-closure-all-execution-modes.md) |
 | **ADR-017** | Project Brief in Native Rules, Deterministic Freshness and a Four-Step Closure | [ADR-017](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-017-project-brief-in-native-rules.md) |
 | **ADR-018** | Per-Project Tracker Binding and a Local Backlog | [ADR-018](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-018-per-project-trackers-and-backlog.md) |
+| **ADR-019** | Opt-In, Token-Minimal Plugin Update Alerts | [ADR-019](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-019-opt-in-plugin-update-alerts.md) |
 
 ADR-017 refines ADR-010 and ADR-016, and ADR-018 refines the tracker part of ADR-004; the later ADR wins where they differ.
 
@@ -76,8 +77,12 @@ ADR-017 refines ADR-010 and ADR-016, and ADR-018 refines the tracker part of ADR
 - **After two blocks in one turn:** the gate has already blocked twice, so a third or later attempt runs the same checks but does not block again. It writes the remaining issues to stderr and lets the turn end, so a persistent issue is reported but not enforced. See [ADR-012](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-012-stop-gate-loop-breaker.md).
 
 ### `PreToolUse` blocked a git command
-- **Cause:** the `PreToolUse` command rules (`hooks/command-rules.mjs`) deny `--no-verify` (and `commit -n`), a `core.hooksPath` override, force pushes naming `main`/`master`, deleting them on a remote, `git reset --hard`, and root or home deletion. They ask for your confirmation (`force_ask`) on other force pushes, `git push --mirror`, `git clean -f`, `ignis-broker trust`, and command lines too nested or large to analyse.
+- **Cause:** the `PreToolUse` command rules (`hooks/command-rules.mjs`) deny `--no-verify` (and `commit -n`), a `core.hooksPath` override, force pushes naming `main`/`master`, deleting them on a remote, `git reset --hard`, and root or home deletion. They ask for your confirmation (`force_ask`) on other force pushes, `git push --mirror`, `git clean -f`, `ignis-broker trust`, `ignis-update.mjs install`, and command lines too nested or large to analyse.
 - **Fix:** Run the underlying hook or check instead of bypassing it, use a reversible operation (e.g., `git stash` / `git checkout -- <file>`), or rewrite history on a feature branch, where a force push asks instead of denying. The rules are a best-effort pattern scan, not a sandbox. Full list and limits: [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
+
+### `ignis-update.mjs install` refused with `local_checkout` or `manual_required`
+- **Cause:** `local_checkout` triggers when the plugin root is a symlink, contains a `.git` directory/file, or lives outside `~/.gemini/config/plugins/` (so the installer never overwrites a local development clone). `manual_required` triggers when `agy` is not on `PATH`.
+- **Fix:** For a local dev clone, update via `git pull` instead of `ignis-update.mjs install`. When `agy` is unavailable on `PATH`, run the printed `manualCommand` (`agy plugin install https://github.com/magalz/ignis-swarm` or your Marketplace command) from a shell where `agy` is installed.
 
 ### Native `blind-edge-hunter` denied under `headless_always`
 - **Cause:** the `PreToolUse` gate allows the native reviewer only after the runner recorded a fresh `fallback` for the workspace's current `HEAD` (fresh for 10 minutes; a new commit voids it).

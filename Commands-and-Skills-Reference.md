@@ -82,7 +82,25 @@ Every command accepts `--cwd <dir>` and `--json`; `--help` prints usage. Every w
 
 ---
 
-## 5. Standalone Playbook Examples
+## 5. Update Alerts CLI (`scripts/ignis-update.mjs`)
+
+Manages opt-in update alerts (`onboarding.json` `updateAlerts.enabled`), ephemeral cache/snooze/skip state (`~/.ignis-broker/update-state.json`, mode `0600`, symlink-refused), and safe upgrades: `node <plugin-root>/scripts/ignis-update.mjs <command> [options]`.
+
+| Command | What it does |
+| :--- | :--- |
+| `status` | Prints installed version, `alertsEnabled`, `latestVersion`, `updateAvailable`, `snoozeUntil`, `skippedVersions`, and release URL without making network requests. |
+| `check` | Runs a rate-limit-free `HEAD` redirect check against GitHub Releases (respects `IGNIS_DISABLE_UPDATE_CHECK=1`), persists cache state, and prints status. |
+| `snooze [--hours <1..720>]` | Snoozes update prompts for 24 hours by default (or `<1..720>` hours). |
+| `skip <version>` | Permanently skips a specific stable semver (`X.Y.Z`) and clears any active snooze (50-entry FIFO cap). |
+| `enable` | Sets `updateAlerts.enabled: true` in `onboarding.json` and clears any active snooze. |
+| `disable` | Sets `updateAlerts.enabled: false` in `onboarding.json` (succeeds even if `update-state.json` is corrupt). |
+| `install` | Refuses local dev checkouts/symlinks, detects Antigravity Marketplace installs via `agy plugin list --json` (`ignis-swarm@<source>` for validated safe slugs, GitHub fallback), stops the local `ignis-broker` daemon, runs `agy plugin install` from `os.tmpdir()`, verifies `plugin.json`, and updates state. Guarded by `PreToolUse` (`force_ask`). |
+
+Every command accepts `--json` and `--help`. See [[Getting Started and Onboarding|Getting-Started-and-Onboarding]] and [ADR-019](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-019-opt-in-plugin-update-alerts.md).
+
+---
+
+## 6. Standalone Playbook Examples
 
 ### Standalone Bug Fix (`/ignis-bug-fix`)
 

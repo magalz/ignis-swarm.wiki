@@ -9,8 +9,8 @@ Use this Wiki for deep operational guides, exact CLI & configuration references,
 ## Reading Paths
 
 ### New to `ignis-swarm`?
-1. [[Getting Started and Onboarding|Getting-Started-and-Onboarding]] — Install the plugin, complete the `/ignis-onboarding` wizard (Q1–Q5 + Q6–Q7), run `/ignis-project-setup` for your project brief, per-project tracker and backlog, and inspect `~/.ignis-broker/onboarding.json`.
-2. [[Commands and Skills Reference|Commands-and-Skills-Reference]] — Learn which native commands vs. `/ignis-*` skills to invoke day-to-day, plus the workspace-state and project CLIs.
+1. [[Getting Started and Onboarding|Getting-Started-and-Onboarding]] — Install and update the plugin, complete the `/ignis-onboarding` wizard (Q1–Q6 + Q7–Q8), run `/ignis-project-setup` for your project brief, per-project tracker and backlog, and inspect `~/.ignis-broker/onboarding.json`.
+2. [[Commands and Skills Reference|Commands-and-Skills-Reference]] — Learn which native commands vs. `/ignis-*` skills to invoke day-to-day, plus the workspace-state, project, and update CLIs.
 3. [[Five-Phase Swarm Workflow|Five-Phase-Swarm-Workflow]] — Walk through adaptive `/plan` (three archetypes, four planning modes, optional plan review), the pointer handoff, waves, `@doc-auditor` + brief refresh, 3-lens final audit, and the four-step closure.
 
 ### Running Daily Slices & Reviews
@@ -22,7 +22,7 @@ Use this Wiki for deep operational guides, exact CLI & configuration references,
 - [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]] — Exact behavior of all 5 lifecycle hooks, project setup / brief / backlog notices, active-plan and plan-review notices, the `PreToolUse` command rules and host decision table, which hooks fail open or closed, and every environment variable.
 
 ### Architecture & Troubleshooting
-- [[Architecture, Troubleshooting and FAQ|Architecture-Troubleshooting-and-FAQ]] — The 8 core principles, ADR summaries (`ADR-001` to `ADR-018`), common failure modes & fixes, and FAQ.
+- [[Architecture, Troubleshooting and FAQ|Architecture-Troubleshooting-and-FAQ]] — The 8 core principles, ADR summaries (`ADR-001` to `ADR-019`), common failure modes & fixes, and FAQ.
 
 ---
 
@@ -30,11 +30,11 @@ Use this Wiki for deep operational guides, exact CLI & configuration references,
 
 | Page | Focus |
 | :--- | :--- |
-| [[Getting-Started-and-Onboarding]] | Installation, `/ignis-onboarding` (Q1–Q5 + Q6–Q7), `/ignis-project-setup` (brief, freshness, per-project trackers, backlog), local-config trust, `onboarding.json` schema, CLI state management |
-| [[Commands-and-Skills-Reference]] | Native `/plan` & `/swarm`, all 11 skills, trigger matrix, workspace and project CLIs, standalone usage examples |
+| [[Getting-Started-and-Onboarding]] | Installation, opt-in update alerts, `/ignis-onboarding` (Q1–Q6 + Q7–Q8), `/ignis-project-setup` (brief, freshness, per-project trackers, backlog), local-config trust, `onboarding.json` schema, CLI state management |
+| [[Commands-and-Skills-Reference]] | Native `/plan` & `/swarm`, all 11 skills, trigger matrix, workspace, project, and update CLIs, standalone usage examples |
 | [[Five-Phase-Swarm-Workflow]] | Adaptive Phase 0 (3 archetypes, 4 modes, optional plan review), `.ignis-swarm/active/` prep, 5-field nuclear brief, compaction handoffs, four-step closure |
 | [[TDD-BDD-and-Audit-Documentation]] | Red-Green-Refactor, anti-over-mocking, mutation testing, 1-file ADRs/BDRs, per-project tracker profiles (including GitLab) and backlog |
 | [[Blind-Review-and-Final-Audit]] | `@verifier`, `blind-edge-hunter`, 4 agents, `reviewRouting`, `run-blind-review.mjs` (Claude/Codex), per-workspace review state |
 | [[Resilient-MCP-Broker]] | Daemon architecture, 4 meta-tools, 15 CLI commands, config precedence, Windows `.cmd` support |
-| [[Lifecycle-Hooks-and-Guardrails]] | Exact rules for all 5 hooks, command rules, fail-open or closed per hook, project / active-plan / plan-review notices, audit JSONL logs, `compaction-watch`, `stop-gate`, env vars |
-| [[Architecture-Troubleshooting-and-FAQ]] | 8 principles, ADR-001 to ADR-018, `.ignis-swarm/` layout, troubleshooting playbook, FAQ |
+| [[Lifecycle-Hooks-and-Guardrails]] | Exact rules for all 5 hooks, command rules, fail-open or closed per hook, project / active-plan / plan-review / update notices, audit JSONL logs, `compaction-watch`, `stop-gate`, env vars |
+| [[Architecture-Troubleshooting-and-FAQ]] | 8 principles, ADR-001 to ADR-019, `.ignis-swarm/` layout, troubleshooting playbook, FAQ |

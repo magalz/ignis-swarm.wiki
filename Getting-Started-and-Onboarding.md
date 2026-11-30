@@ -37,6 +37,18 @@ agy plugin list
 
 You should see `ignis-swarm (enabled, 1.4.0)` with **11 skills, 4 agents, 1 rule, 5 hooks and 1 MCP server**. The four agents are `verifier`, `acceptance-auditor`, `doc-auditor` and `blind-edge-hunter`.
 
+### Updating & Opt-In Update Alerts
+
+Update checks are **off by default** (no network request and zero prompt tokens unless enabled). Enable them during `/ignis-onboarding` (Q6) or via `scripts/ignis-update.mjs`:
+
+```bash
+node <plugin-root>/scripts/ignis-update.mjs enable
+node <plugin-root>/scripts/ignis-update.mjs check
+node <plugin-root>/scripts/ignis-update.mjs install
+```
+
+When enabled, `SessionStart` performs a bounded `HEAD` redirect check against GitHub Releases at most once every 24 hours (6-hour backoff on network failures). When a newer stable release is available, the agent presents 4 strictly neutral choices at the end of its turn (**Install now**, **Remind me tomorrow**, **Skip this version**, or **Disable update alerts**). `install` stops the local `ignis-broker` daemon first, detects Antigravity Marketplace installs via `agy plugin list --json` (`ignis-swarm@<source>` for validated safe slugs, falling back to GitHub), refuses to overwrite local git checkouts or symlinks, and requires explicit confirmation via `PreToolUse`. Set `IGNIS_DISABLE_UPDATE_CHECK=1` to suppress all checks regardless of saved config. Design details: [ADR-019](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-019-opt-in-plugin-update-alerts.md).
+
 ---
 
 ## 3. First-Run Onboarding (`/ignis-onboarding`)
@@ -73,19 +85,20 @@ A repository can ship `.agents/ignis-broker.json`, and that file can start comma
 
 Editing the file afterwards voids the trust, and `${VAR}` references are never expanded in a local config. Details, limits and the file format: [[Resilient MCP Broker|Resilient-MCP-Broker]], [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) and [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
 
-### Step 2: The Interactive Questions (Q1 to Q5, plus Q6–Q7)
+### Step 2: The Interactive Questions (Q1 to Q6, plus Q7–Q8)
 
-Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q5**, then **Q6 and Q7 only if Q3 is Yes or Q5 is `headless_always`**. There is no issue-tracker question here: tracker binding and registration (Linear, ItsAPlan, GitHub, GitLab) moved to `/ignis-project-setup` in v1.4.0.
+Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q6**, then **Q7 and Q8 only if Q3 is Yes or Q5 is `headless_always`**. There is no issue-tracker question here: tracker binding and registration (Linear, ItsAPlan, GitHub, GitLab) moved to `/ignis-project-setup` in v1.4.0.
 
 | Question | Mode | What it configures |
 | :--- | :--- | :--- |
 | **Q1: MCP Broker** | Multi-select | Which discovered MCP servers `ignis-broker` manages (all, individual names, or none). Never edits your `mcp_config.json`. |
 | **Q2: Opt-In Memtrace** | Single-select | Enables the `SessionStart` Memtrace health check and, when a `memtrace` MCP server is configured, routes it through the broker. |
-| **Q3: Cross-Family Blind Reviewer** | Single-select | Whether to use another model family (Claude Code CLI or Codex CLI) for the Phase 4 blind review. **No** saves `antigravity_gemini_only` and skips Q6 (Q7 is still asked if Q5 is `headless_always`). |
+| **Q3: Cross-Family Blind Reviewer** | Single-select | Whether to use another model family (Claude Code CLI or Codex CLI) for the Phase 4 blind review. **No** saves `antigravity_gemini_only` and skips Q7 (Q8 is still asked if Q5 is `headless_always`). |
 | **Q4: Antigravity Plan Tier** | Single-select | `executionModes.paidPlan`. **Yes** → `true`: `/plan` includes `/boost` and `/teamwork` whenever they fit. **No** → `false`: `/plan` keeps them in the tradeoff table marked "not available on your plan" and never recommends them. **Not sure / skip** → `null`: `/plan` tags them `(Paid plan)`, says the tier is not recorded, and offers to record it. |
-| **Q5: Phase 0 Plan Review** | Single-select | `planReview.strategy`: `disabled` (no plan review), `native_subagent` (one fresh-context native plan reviewer), or `headless_always` (the external CLI directly, which then also needs Q7). The plan-review effort defaults to `medium`. |
-| **Q6: Phase 4 Routing Priority** *(only if Q3 = Yes)* | Single-select | `headless_always` (external CLI first; native only as a fallback) or `antigravity_first` (native first; external CLI when native quota runs out). |
-| **Q7: External CLI Backend** *(whenever Q3 = Yes or Q5 is `headless_always`)* | Single-select | `claude` (Opus; `effort: high` for Phase 4, `medium` for Phase 0) or `codex` (a probed Sol model slug, or the Codex config default). The choice is shared by Phase 4 and headless Phase 0 review. Optionally runs a smoke test. |
+| **Q5: Phase 0 Plan Review** | Single-select | `planReview.strategy`: `disabled` (no plan review), `native_subagent` (one fresh-context native plan reviewer), or `headless_always` (the external CLI directly, which then also needs Q8). The plan-review effort defaults to `medium`. |
+| **Q6: Opt-In Update Alerts** | Single-select | `updateAlerts.enabled`. **Yes** → `true`: `SessionStart` checks for newer stable releases at most once every 24 hours via a bounded `HEAD` redirect check. **No** → `false` (default): zero network requests and zero prompt tokens. |
+| **Q7: Phase 4 Routing Priority** *(only if Q3 = Yes)* | Single-select | `headless_always` (external CLI first; native only as a fallback) or `antigravity_first` (native first; external CLI when native quota runs out). |
+| **Q8: External CLI Backend** *(whenever Q3 = Yes or Q5 is `headless_always`)* | Single-select | `claude` (Opus; `effort: high` for Phase 4, `medium` for Phase 0) or `codex` (a probed Sol model slug, or the Codex config default). The choice is shared by Phase 4 and headless Phase 0 review. Optionally runs a smoke test. |
 
 The smoke test sends a one-word prompt to the chosen CLI and spends real usage:
 
@@ -216,7 +229,8 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
     "headlessModel": null,
     "effort": "medium"
   },
-  "executionModes": { "paidPlan": null }
+  "executionModes": { "paidPlan": null },
+  "updateAlerts": { "enabled": false }
 }
 ```
 
@@ -227,8 +241,9 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
 - `reviewRouting.strategy`: `antigravity_gemini_only`, `antigravity_first` or `headless_always`. `headlessBackend` is `null`, `claude` or `codex`; `headlessModel` is a string or `null`; `effort` is a string. Behavior of each strategy: [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]].
 - `planReview.strategy`: `disabled`, `native_subagent` or `headless_always` (the optional one-pass Phase 0 plan review). `headlessBackend` is `null`, `claude` or `codex`; `headlessModel` is `null` or a model slug; `effort` is `low`, `medium`, `high`, `xhigh` or `max` (default `medium`). See [[Five-Phase Swarm Workflow|Five-Phase-Swarm-Workflow]].
 - `executionModes.paidPlan`: `true`, `false` or `null`; tells `/plan` whether `/boost` and `/teamwork` are available on your plan (see Q4 above).
+- `updateAlerts.enabled`: boolean (default `false`); single source of truth for opt-in `SessionStart` update alerts (ephemeral cache, snooze, and skipped versions live separately in `~/.ignis-broker/update-state.json`).
 - `compaction.transcriptThresholdKb`: transcript size in KB (default `550`) that `hooks/compaction-watch.mjs` compares against. See [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
-- Unknown top-level keys are rejected, as are unknown nested keys inside `planReview` and `executionModes`; each field is type-checked. Invalid JSON reports only a line and column, not the text.
+- Unknown top-level keys are rejected, as are unknown nested keys inside `planReview`, `executionModes` and `updateAlerts`; each field is type-checked. Invalid JSON reports only a line and column, not the text.
 
 ---
 
