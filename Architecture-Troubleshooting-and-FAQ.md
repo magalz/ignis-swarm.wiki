@@ -1,6 +1,6 @@
 # Architecture, Troubleshooting and FAQ
 
-This page describes `ignis-swarm` v1.3.0 (Node 22 or newer).
+This page describes `ignis-swarm` v1.4.0 (Node 22 or newer).
 
 ---
 
@@ -41,6 +41,10 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-014** | Three Plan-Review Strategies and an Inert `--fallback` Flag | [ADR-014](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-014-three-plan-review-strategies.md) |
 | **ADR-015** | Atomic Active-Plan Creation with `prepare` | [ADR-015](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-015-atomic-plan-creation-with-prepare.md) |
 | **ADR-016** | One Closure Step for Every Execution Mode and Single-Source Launch Payloads | [ADR-016](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-016-one-closure-all-execution-modes.md) |
+| **ADR-017** | Project Brief in Native Rules, Deterministic Freshness and a Four-Step Closure | [ADR-017](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-017-project-brief-in-native-rules.md) |
+| **ADR-018** | Per-Project Tracker Binding and a Local Backlog | [ADR-018](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-018-per-project-trackers-and-backlog.md) |
+
+ADR-017 refines ADR-010 and ADR-016, and ADR-018 refines the tracker part of ADR-004; the later ADR wins where they differ.
 
 ---
 
@@ -87,6 +91,17 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
   node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend codex
   ```
 
+### `[ignis-swarm][Project State Alert] git tracks files under .ignis-swarm/; project state is ignored.`
+- **Cause:** One or more files under `.ignis-swarm/` (in any letter case) are tracked by git. Because `.ignis-swarm/` holds machine-local tracker bindings and local briefs, `ignis-swarm` refuses to trust or write project state while it is tracked (so a cloned repository cannot redirect trackers or inject state).
+- **Fix:** Untrack the folder without deleting local files, and keep `.ignis-swarm/.gitignore` (`*`):
+  ```bash
+  git rm -r --cached .ignis-swarm
+  ```
+
+### `[ignis-swarm][Project State Alert] .ignis-swarm/project.json` or `backlog.json` is invalid or unreadable
+- **Cause:** The JSON file failed to parse or validate (or a fingerprinted key file in `project.json` could not be read). The CLI never overwrites a broken `backlog.json`, and `SessionStart` never echoes file contents.
+- **Fix:** Inspect the file directly or run `node <plugin-root>/scripts/ignis-project.mjs status` to see the exact validation error, then fix the JSON or re-run `/ignis-project-setup`.
+
 ### Want to re-run `/ignis-onboarding` from scratch
 - Run `/ignis-onboarding` directly in chat, or reset the state file via CLI:
   ```bash
@@ -97,8 +112,20 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 
 ## 4. Frequently Asked Questions (FAQ)
 
-**Q: Why do all 10 `ignis-*` skills appear in the `/` menu even when some are workflow stages?**  
-Antigravity exposes every `skills/*/SKILL.md` in the `/` autocomplete menu (with progressive disclosure so they don't bloat context until activated). Nine of the ten skills work directly when invoked standalone — the only exception is `/ignis-swarm`, where you should always invoke Antigravity's native **`/swarm`** so the native Swarm runtime and message board start.
+**Q: Why do all 11 `ignis-*` skills appear in the `/` menu even when some are workflow stages?**  
+Antigravity exposes every `skills/*/SKILL.md` in the `/` autocomplete menu (with progressive disclosure so they don't bloat context until activated). Ten of the eleven skills work directly when invoked standalone — the only exception is `/ignis-swarm`, where you should always invoke Antigravity's native **`/swarm`** so the native Swarm runtime and message board start.
+
+**Q: Where are issue trackers configured now?**  
+Per project, through **`/ignis-project-setup`**, stored in machine-local `.ignis-swarm/project.json` (`trackers` with `kind`, `mcpServer` and `ref`, plus `backlog`). Global onboarding (`/ignis-onboarding`) no longer asks a tracker question. Projects without project setup (`setup: "pending"` or `"skipped"`) still fall back to any legacy global `trackers` stored in `~/.ignis-broker/onboarding.json`.
+
+**Q: What lives in `.ignis-swarm/` vs `.agents/rules/ignis-project.md`?**  
+`.ignis-swarm/` is self-ignored and machine-local: `active/` (ephemeral plan state), `project.json` (setup status, key-file fingerprint, trackers, backlog destination), `backlog.json` (local backlog) and `project-brief.md` (when you choose the local brief). The default shared brief lives at `.agents/rules/ignis-project.md`, is committed to the repository, and is loaded natively by Antigravity.
+
+**Q: What does "project state is ignored" mean?**  
+Git tracks one or more files under `.ignis-swarm/` (or git failed inside a git repository, leaving tracked state unknown). In that state `trackerSource` is `"refused"`: no project trackers are used, no local brief pointer is shown, and project-state writing commands plus `backlog list` refuse to run. Untrack `.ignis-swarm/` (`git rm -r --cached .ignis-swarm`) to clear it.
+
+**Q: How do I skip or redo project setup?**  
+When `/ignis-project-setup` offers setup, choose **Later** to be asked again next session, or **Never** (or run `node <plugin-root>/scripts/ignis-project.mjs skip`) to record `setup: "skipped"` and stop prompts for that repository. To set up or reconfigure at any time later, run `/ignis-project-setup`.
 
 **Q: Will first-run onboarding interrupt my subagents or `/swarm` workers?**  
 No. `hooks/session-start.mjs` checks `isInteractiveUserSession(payload)` and suppresses onboarding notices on all subagents and `/swarm` workers.

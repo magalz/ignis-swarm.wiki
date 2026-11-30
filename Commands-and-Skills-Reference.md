@@ -1,6 +1,6 @@
 # Commands and Skills Reference
 
-`ignis-swarm` v1.3.0 bundles **10 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
+`ignis-swarm` v1.4.0 bundles **11 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
 
 In Google Antigravity, every skill in `skills/*/SKILL.md` is loaded via **progressive disclosure** (only its name and description sit in context until activated) and is also directly invocable from the `/` slash-command menu.
 
@@ -22,7 +22,7 @@ If you type **`/ignis-swarm`** directly without invoking native **`/swarm`**, th
 
 **Rule of thumb:**
 - To run a multi-agent wave swarm → **always type `/swarm ...`**.
-- All other 9 plugin skills work normally when invoked directly with `/ignis-...`.
+- All other 10 plugin skills work normally when invoked directly with `/ignis-...`.
 
 ---
 
@@ -30,12 +30,13 @@ If you type **`/ignis-swarm`** directly without invoking native **`/swarm`**, th
 
 | Skill / Command | Triggered Automatically When... | Works Standalone via `/`? | Primary Output |
 | :--- | :--- | :--- | :--- |
-| **`/ignis-onboarding`** | First interactive session (onboarding neither `completed` nor `skipped`) or user asks to configure integrations | **Yes** | Updates `~/.ignis-broker/servers.json` & `onboarding.json`; asks to trust a repository-local broker config |
+| **`/ignis-onboarding`** | First interactive session (onboarding neither `completed` nor `skipped`) or user asks to configure global integrations | **Yes** | Updates `~/.ignis-broker/servers.json` & `onboarding.json`; asks to trust a repository-local broker config; offers project setup when pending |
+| **`/ignis-project-setup`** | `SessionStart` shows `[ignis-swarm][Project Setup]`, or user asks to set up or reconfigure the project brief, tracker or backlog | **Yes** | Writes `.agents/rules/ignis-project.md` (shared) or `.ignis-swarm/project-brief.md` (local), plus `.ignis-swarm/project.json` (fingerprint, trackers, backlog) |
 | **`/ignis-plan`** | User invokes `/plan` or asks to plan an epic/feature/slice | **Yes** *(runs Phase 0 rules without native `/plan` UI)* | Mode-native approved plan, optional plan-review verdict, `.ignis-swarm/active/` created by `prepare`, and payload-only launch instructions |
-| **`/ignis-swarm`** | User invokes native `/swarm` | **No** *(use native `/swarm` instead)* | Wave orchestration, `@verifier` gates, Phase 3 & Phase 4 closure |
+| **`/ignis-swarm`** | User invokes native `/swarm` | **No** *(use native `/swarm` instead)* | Wave orchestration, `@verifier` gates, Phase 3 (`@doc-auditor` + brief refresh) & Phase 4–5 closure |
 | **`/ignis-broker`** | Agent calls managed MCP servers via `ignis-swarm_broker` | **Yes** | Broker MCP/CLI calls and daemon diagnostics |
 | **`/ignis-tdd-bdd`** | Implementing code or tests in a slice or task | **Yes** | Behavioral BDD tests + Red→Green→Refactor implementation |
-| **`/ignis-audit-docs`** | Phase 3 (`@doc-auditor`) or recording ADRs/BDRs/playbooks | **Yes** | `docs/adr/ADR-NNN-*.md`, `docs/bdr/BDR-NNN-*.md`, `INDEX.md`, optional tracker sync |
+| **`/ignis-audit-docs`** | Phase 3 (`@doc-auditor`) or recording ADRs/BDRs/playbooks | **Yes** | `docs/adr/ADR-NNN-*.md`, `docs/bdr/BDR-NNN-*.md`, `INDEX.md`, optional per-project tracker sync |
 | **`/ignis-review`** | Level 1 `@verifier` or Phase 4 3-lens slice audit (blind review routed per `reviewRouting`) | **Yes** | Proven findings (`file:line` + repro), test integrity check, `PASS \| ISSUES` verdict |
 | **`/ignis-bug-fix`** | Standalone bug or regression outside a full slice | **Yes** | Failing repro test → root-cause minimal fix → runtime proof |
 | **`/ignis-investigate`** | Parallel read-only codebase investigation or forensics | **Yes** | Ranked evidence report (**Observed** / **Inferred** / **Unknown**) |
@@ -61,7 +62,27 @@ Every command accepts `--cwd <dir>`, and every command except `read-file` accept
 
 ---
 
-## 4. Standalone Playbook Examples
+## 4. Project Setup & Backlog CLI (`scripts/ignis-project.mjs`)
+
+Manages the project brief (`.agents/rules/ignis-project.md` or `.ignis-swarm/project-brief.md`), per-project setup and trackers (`.ignis-swarm/project.json`), key-file freshness fingerprints, and the local backlog (`.ignis-swarm/backlog.json`): `node <plugin-root>/scripts/ignis-project.mjs <command> [options]`.
+
+| Command | What it does |
+| :--- | :--- |
+| `detect` | Inspects the repository: `git`, `empty`, `languages`, `packageManagers`, `keyFiles`, `ciFiles`, `packageScripts` and `remote`. |
+| `status` | Reports `root`, `setup`, `brief` (`location`, `path`, `exists`, `tracked`), `stale` fingerprint diff, resolved `trackers`, `trackerSource` (`project`, `global`, `none` or `refused`), and `backlog` (`destination`, `tracker`, `open`). |
+| `write-brief --file <path> --location shared\|local` | Validates the brief (max 8 KB, frontmatter, YAML-safe values, secret-pattern guard), writes it atomically, computes the key-file fingerprint, and marks `setup: "done"`. |
+| `mark-fresh` | Recomputes the SHA-256 fingerprint of key files in `.ignis-swarm/project.json` without changing the brief text. |
+| `save (--file <path> \| --stdin)` | Merges `setup`, `brief`, `trackers` and `backlog` into `.ignis-swarm/project.json` (max 64 KB; rejects `version`, `updatedAt`, `fingerprint` and unknown keys). |
+| `skip` | Records `setup: "skipped"` in `.ignis-swarm/project.json` so `SessionStart` stops offering setup for this repository. |
+| `backlog add --title <text> --source plan\|review\|swarm\|user [--notes-file <path>]` | Appends a new item (`B-<n>`) to `.ignis-swarm/backlog.json` (coordinator-only from the main checkout). |
+| `backlog list [--status open\|done\|dropped\|moved\|all]` | Lists local backlog items (defaults to `open`). |
+| `backlog close <id> --reason done\|dropped\|moved [--ref <text>]` | Closes an item (`--ref` is required when `--reason` is `moved`). |
+
+Every command accepts `--cwd <dir>` and `--json`; `--help` prints usage. Every writing command (`write-brief`, `mark-fresh`, `save`, `skip`, `backlog add`, `backlog close`) plus `backlog list` refuses to run when git tracks any file under `.ignis-swarm/` or git fails. See [[Getting Started and Onboarding|Getting-Started-and-Onboarding]], [ADR-017](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-017-project-brief-in-native-rules.md) and [ADR-018](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-018-per-project-trackers-and-backlog.md).
+
+---
+
+## 5. Standalone Playbook Examples
 
 ### Standalone Bug Fix (`/ignis-bug-fix`)
 

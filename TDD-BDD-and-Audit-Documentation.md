@@ -72,17 +72,35 @@ docs/
 
 ---
 
-## 4. Opt-In Issue Tracker Profiles
+## 4. Opt-In Per-Project Tracker Profiles and Backlog
 
-Issue-tracker syncing is **strictly opt-in**. `onboarding.json` holds a `trackers` list of `{ kind, mcpServer }` entries (`kind`: `none`, `linear`, `itsaplan`, `github` or `other`; `tracker` is a legacy single-entry field). When the list is empty (the default), no tracker call is made and everything stays in the repository. When it has entries, Phase 0 (`/plan`) and Phase 3 (`@doc-auditor`) apply each action to **every** entry, using that entry's column:
+Issue-tracker syncing is **strictly opt-in** and configured **per project** via `/ignis-project-setup` (stored in machine-local `.ignis-swarm/project.json`, never in a committed file; see [ADR-018](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-018-per-project-trackers-and-backlog.md)). Skills read the project's trackers from:
 
-| Action | none *(default)* | `linear` | `itsaplan` | `github` |
-| :--- | :--- | :--- | :--- | :--- |
-| **Fetch epic / issues** | Local plan and `INDEX.md` only | `list_issues` / `get_issue` / `get_project` | `list_projects` / `get_project` / `list_issues` / `search_issues` / `get_issue` / `get_issue_by_number` | `list_issues` / `get_issue` (or `gh issue view`) |
-| **Create / update tasks** | Local plan and `/swarm` board | `create_issue` / `update_issue` | `create_issue` / `update_issue` / `move_issue` | `create_issue` / `update_issue` |
-| **Create ADR / BDR** | Repo file + `INDEX.md` | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (repo is source of truth) |
-| **Link doc to issue** | Cross-reference in `INDEX.md` | `update_issue` / `create_attachment` | `link_document_issue` / `link_issues` | Reference repo path or commit URL in the issue |
-| **Decision audit comment** | Board report + `INDEX.md` | `create_comment` | `add_comment` | `add_issue_comment` |
+```bash
+node "<plugin-root>/scripts/ignis-project.mjs" status --json --cwd "<repo root>"
+```
+
+- `trackers` is a list of `{ kind, mcpServer, ref }` entries (`kind`: `github`, `gitlab`, `linear`, `itsaplan` or `other`; `ref` is GitHub `owner/repo`, GitLab `group/project`, the Linear team key, or ItsAPlan `team.KEY`; `mcpServer` is `null` for CLI-backed `gh` or `glab`).
+- `trackerSource` is `project`, `global`, `none` or `refused`:
+  - A project with `setup: "pending"` or `"skipped"` keeps using any legacy global trackers from `onboarding.json` (`trackerSource: "global"`, with `ref: null`; omit `-R` and name the current repo in the confirmation).
+  - A project with `setup: "done"` uses only its own `trackers` list (even when empty).
+  - If git tracks any file under `.ignis-swarm/` (in any letter case), or git fails inside a git repository, `trackerSource` is `"refused"`: no tracker is used and the agent tells the user.
+- When `trackers` is empty (the default), no tracker call is made and plans, ADRs, BDRs and playbooks stay strictly in the repository. When it has entries, Phase 0 (`/plan`) and Phase 3 (`@doc-auditor`) apply each action to **every** entry, using that entry's column:
+
+| Action | none *(empty `trackers`)* | `linear` (`https://mcp.linear.app/mcp`) | `itsaplan` (Streamable HTTP MCP) | `github` (MCP or `gh` CLI) | `gitlab` (`glab` CLI or GitLab MCP) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Fetch epic / issues** | Local plan and `INDEX.md` only | `list_issues` / `get_issue` / `get_project` for `ref` | `list_projects` / `get_project` / `list_issues` / `search_issues` / `get_issue` / `get_issue_by_number` for `ref` | `list_issues` / `get_issue`, or `gh issue list -R <ref>` / `gh issue view <n> -R <ref>` | `list_issues` / `get_issue`, or `glab issue list -R <ref>` / `glab issue view <n> -R <ref>` |
+| **Create / update tasks** | Local plan and `/swarm` board | `create_issue` / `update_issue` for `ref` | `create_issue` / `update_issue` / `move_issue` for `ref` | `create_issue` / `update_issue`, or `gh issue create -R <ref> --title <t> --body-file <f>` | `create_issue` / `update_issue`, or `glab issue create -R <ref> -t <t> --description-file <f>` |
+| **Create ADR / BDR** | Repo file + `INDEX.md` | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (repo is source of truth) | Repo file + `INDEX.md` (repo is source of truth) |
+| **Link doc to issue** | Cross-reference in `INDEX.md` | `update_issue` / `create_attachment` for `ref` | `link_document_issue` / `link_issues` for `ref` | Reference repo path / commit URL (`gh issue comment <n> -R <ref> --body-file <f>`) | Reference repo path / commit URL (`glab issue note <n> -R <ref> -m <text>`) |
+| **Decision audit comment** | Board report + `INDEX.md` | `create_comment` for `ref` | `add_comment` for `ref` | `add_issue_comment`, or `gh issue comment <n> -R <ref> --body-file <f>` | `add_issue_comment`, or `glab issue note <n> -R <ref> -m <text>` |
+| **Add a backlog item** | `ignis-project.mjs backlog add ... --source <s>` | Create issue after batch confirmation for `ref` | Create issue after batch confirmation for `ref` | Create issue after batch confirmation (`gh issue create -R <ref> --title <t> --body-file <f>`) | Create issue after batch confirmation (`glab issue create -R <ref> -t <t> --description-file <f>`) |
+
+### Backlog Rules
+- **Destination:** for **Add a backlog item**, use the `none` column when `backlog.destination` is `local` (`.ignis-swarm/backlog.json`), and only the column of `backlog.tracker` (`trackers[0]`) when it is `tracker`.
+- **Single-batch confirmation:** never create issues in an external tracker without user confirmation — propose them as **one batch that names the tracker kind and `ref`**, and create them only after confirmation.
+- **Local fallback:** when creating a backlog issue in an external tracker fails, add the item to `.ignis-swarm/backlog.json` with `backlog add` and tell the user.
+- **Coordinator-only writes:** only the Coordinator writes the backlog, from the main checkout (`--source plan` for Split/YAGNI cuts, `--source swarm` for worker follow-ups, `--source review` once for unfixed Phase 4 findings, `--source user` for user items). `/swarm` workers report follow-ups on the board and never write `.ignis-swarm/backlog.json` themselves, because a linked worktree's `.ignis-swarm/` is deleted with the worktree.
 
 For `other`, use the tools of that entry's `mcpServer` that match each action, and skip an action that has none. The authoritative table is [`skills/ignis-audit-docs/references/tracker-profiles.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-audit-docs/references/tracker-profiles.md).
 

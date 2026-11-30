@@ -1,6 +1,6 @@
 # Blind Review and Final Audit
 
-`ignis-swarm` v1.3.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests. The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
+`ignis-swarm` v1.4.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests. The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
 
 ---
 
@@ -18,7 +18,7 @@ Paired with every 2-4 coding workers during Phase 2. A nuclear task is **not** d
 
 ## 2. Level 2: Slice-End 3-Lens Final Audit (Phase 4)
 
-Run **once** after all coding waves and Phase 3 (`@doc-auditor`) finish, splitting 3 non-overlapping lenses across **2 isolated reviewers**:
+Run **once** after all coding waves and Phase 3 (`@doc-auditor` and the coordinator's project-brief refresh) finish, splitting 3 non-overlapping lenses across **2 isolated reviewers**:
 
 | Reviewer | Lenses | Information Access |
 | :--- | :--- | :--- |
@@ -119,9 +119,11 @@ Full rules: [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/A
 
 ## 7. Reviewer B: `@acceptance-auditor`
 
-Runs at the high-reasoning tier with access to the plan, tracker and `docs/{adr,bdr}/`:
+Runs at the high-reasoning tier with access to the plan, the project's `trackers` from `ignis-project.mjs status --json` (none when `trackerSource` is `refused`), and `docs/{adr,bdr}/`:
 1. Verifies every planned task, issue and BDD criterion is satisfied by code and passing behavioral tests.
 2. Verifies cross-task integration seams hold together end to end.
-3. Confirms every flagged `[ADR]`/`[BDR]` exists as its own file, is listed in `INDEX.md`, and is linked in the connected tracker (if enabled).
+3. Confirms every flagged `[ADR]`/`[BDR]` exists as its own file, is listed in `INDEX.md`, and is linked in the connected tracker (when `trackers` is non-empty and `trackerSource` is not `refused`).
 4. Runs `/browser` verification on live UI flows whenever web/UI files changed.
 5. In **Critical Mode** (auth, concurrency, persistence, billing), runs incremental mutation testing on the diff (`ignis-tdd-bdd`).
+
+Unfixed Phase 4 findings (`LOW`, or any finding the user defers) are recorded once in the backlog by the coordinator from the main checkout (`ignis-project.mjs backlog add --title <t> --source review`, or one confirmed batch for a tracker destination). Workers never write the backlog directly.

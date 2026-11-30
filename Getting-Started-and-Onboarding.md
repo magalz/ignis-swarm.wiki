@@ -1,6 +1,6 @@
 # Getting Started and Onboarding
 
-This guide covers installing `ignis-swarm` v1.3.0, completing the interactive `/ignis-onboarding` wizard, the persisted `~/.ignis-broker/onboarding.json` state, and reconfiguring or resetting your setup later. The wizard itself is defined in [`skills/ignis-onboarding/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-onboarding/SKILL.md); this page summarizes it.
+This guide covers installing `ignis-swarm` v1.4.0, completing the interactive `/ignis-onboarding` wizard, running `/ignis-project-setup` for a repository, the persisted `~/.ignis-broker/onboarding.json` state, and reconfiguring or resetting your setup later. The wizards are defined in [`skills/ignis-onboarding/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-onboarding/SKILL.md) and [`skills/ignis-project-setup/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-project-setup/SKILL.md); this page summarizes both.
 
 ---
 
@@ -35,13 +35,13 @@ agy plugin install .
 agy plugin list
 ```
 
-You should see `ignis-swarm (enabled, 1.3.0)` with **10 skills, 4 agents, 1 rule, 5 hooks and 1 MCP server**. The four agents are `verifier`, `acceptance-auditor`, `doc-auditor` and `blind-edge-hunter`.
+You should see `ignis-swarm (enabled, 1.4.0)` with **11 skills, 4 agents, 1 rule, 5 hooks and 1 MCP server**. The four agents are `verifier`, `acceptance-auditor`, `doc-auditor` and `blind-edge-hunter`.
 
 ---
 
 ## 3. First-Run Onboarding (`/ignis-onboarding`)
 
-When you start your **first interactive user session** in a project workspace (a directory containing `.git`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`), `hooks/session-start.mjs` checks `onboarding.json`. While onboarding is not done, it injects a one-time `[ignis-swarm][First-Run Onboarding Required]` notice that tells the agent to load `ignis-onboarding` and names the exact broker CLI path to use.
+When you start your **first interactive user session** in a project workspace (a directory containing `.git`, `.ignis-swarm`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`), `hooks/session-start.mjs` checks `onboarding.json`. While onboarding is not done, it injects a one-time `[ignis-swarm][First-Run Onboarding Required]` notice that tells the agent to load `ignis-onboarding` and names the exact broker CLI path to use.
 
 Onboarding counts as done when `completed` is `true` **or** `skipped` is `true`.
 
@@ -73,20 +73,19 @@ A repository can ship `.agents/ignis-broker.json`, and that file can start comma
 
 Editing the file afterwards voids the trust, and `${VAR}` references are never expanded in a local config. Details, limits and the file format: [[Resilient MCP Broker|Resilient-MCP-Broker]], [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) and [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
 
-### Step 2: The Interactive Questions (Q1 to Q8)
+### Step 2: The Interactive Questions (Q1 to Q5, plus Q6–Q7)
 
-Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q6**, then **Q7 and Q8 only if Q4 is Yes or Q6 is `headless_always`**.
+Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q5**, then **Q6 and Q7 only if Q3 is Yes or Q5 is `headless_always`**. There is no issue-tracker question here: tracker binding and registration (Linear, ItsAPlan, GitHub, GitLab) moved to `/ignis-project-setup` in v1.4.0.
 
 | Question | Mode | What it configures |
 | :--- | :--- | :--- |
 | **Q1: MCP Broker** | Multi-select | Which discovered MCP servers `ignis-broker` manages (all, individual names, or none). Never edits your `mcp_config.json`. |
-| **Q2: Opt-In Issue Trackers** | Multi-select | `None`, **Linear**, **ItsAPlan**, and/or **GitHub Issues / other connected MCP**, for Phase 0 discovery and Phase 3 ADR/BDR mirroring. |
-| **Q3: Opt-In Memtrace** | Single-select | Enables the `SessionStart` Memtrace health check and, when a `memtrace` MCP server is configured, routes it through the broker. |
-| **Q4: Cross-Family Blind Reviewer** | Single-select | Whether to use another model family (Claude Code CLI or Codex CLI) for the Phase 4 blind review. **No** saves `antigravity_gemini_only` and skips Q7 (Q8 is still asked if Q6 is `headless_always`). |
-| **Q5: Antigravity Plan Tier** | Single-select | `executionModes.paidPlan`. **Yes** → `true`: `/plan` includes `/boost` and `/teamwork` whenever they fit. **No** → `false`: `/plan` keeps them in the tradeoff table marked "not available on your plan" and never recommends them. **Not sure / skip** → `null`: `/plan` tags them `(Paid plan)`, says the tier is not recorded, and offers to record it. |
-| **Q6: Phase 0 Plan Review** | Single-select | `planReview.strategy`: `disabled` (no plan review), `native_subagent` (one fresh-context native plan reviewer), or `headless_always` (the external CLI directly, which then also needs Q8). The plan-review effort defaults to `medium`. |
-| **Q7: Phase 4 Routing Priority** *(only if Q4 = Yes)* | Single-select | `headless_always` (external CLI first; native only as a fallback) or `antigravity_first` (native first; external CLI when native quota runs out). |
-| **Q8: External CLI Backend** *(whenever Q4 = Yes or Q6 is `headless_always`)* | Single-select | `claude` (Opus; `effort: high` for Phase 4, `medium` for Phase 0) or `codex` (a probed Sol model slug, or the Codex config default). The choice is shared by Phase 4 and headless Phase 0 review. Optionally runs a smoke test. |
+| **Q2: Opt-In Memtrace** | Single-select | Enables the `SessionStart` Memtrace health check and, when a `memtrace` MCP server is configured, routes it through the broker. |
+| **Q3: Cross-Family Blind Reviewer** | Single-select | Whether to use another model family (Claude Code CLI or Codex CLI) for the Phase 4 blind review. **No** saves `antigravity_gemini_only` and skips Q6 (Q7 is still asked if Q5 is `headless_always`). |
+| **Q4: Antigravity Plan Tier** | Single-select | `executionModes.paidPlan`. **Yes** → `true`: `/plan` includes `/boost` and `/teamwork` whenever they fit. **No** → `false`: `/plan` keeps them in the tradeoff table marked "not available on your plan" and never recommends them. **Not sure / skip** → `null`: `/plan` tags them `(Paid plan)`, says the tier is not recorded, and offers to record it. |
+| **Q5: Phase 0 Plan Review** | Single-select | `planReview.strategy`: `disabled` (no plan review), `native_subagent` (one fresh-context native plan reviewer), or `headless_always` (the external CLI directly, which then also needs Q7). The plan-review effort defaults to `medium`. |
+| **Q6: Phase 4 Routing Priority** *(only if Q3 = Yes)* | Single-select | `headless_always` (external CLI first; native only as a fallback) or `antigravity_first` (native first; external CLI when native quota runs out). |
+| **Q7: External CLI Backend** *(whenever Q3 = Yes or Q5 is `headless_always`)* | Single-select | `claude` (Opus; `effort: high` for Phase 4, `medium` for Phase 0) or `codex` (a probed Sol model slug, or the Codex config default). The choice is shared by Phase 4 and headless Phase 0 review. Optionally runs a smoke test. |
 
 The smoke test sends a one-word prompt to the chosen CLI and spends real usage:
 
@@ -96,18 +95,103 @@ node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
 
 It exits 0 even when it fails, so read the printed `ok` field. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]].
 
-### Step 3: Automatic Registration and Persistence
+### Step 3: Automatic Registration, Persistence and Project Setup Offer
 
 Based on your answers, the wizard runs the broker CLI to:
 
 1. **Register managed MCPs** with `register-mcp --all` or `register-mcp --servers a,b`, plus `--per-workspace <names>` for servers the probe marks `suggestedPerWorkspace`. Literal `env` and `headers` secrets move to `~/.ignis-broker/.env`. Same-named servers are replaced, so re-registering resets their `--per-workspace` and `--cli-fallback` settings.
-2. **Memtrace** (Q3 = Yes): registers an existing `memtrace` server per workspace with `--cli-fallback memtrace=memtrace`, so that when the Memtrace MCP server cannot start the broker answers `find`, `callers`, `callees` and `impact` calls through the local `memtrace` CLI. The CLI cannot create a stdio server; if none was discovered, add Memtrace's MCP server to your client config and re-run onboarding.
-3. **Trackers:** `add-http-mcp linear https://mcp.linear.app/mcp --auth-env LINEAR_API_KEY`, or the official Linear Marketplace card, or `add-http-mcp itsaplan <url> --auth-env ITSAPLAN_TOKEN`. The broker sends a static `Authorization: Bearer` header and runs no OAuth flow. Put the token in `~/.ignis-broker/.env` yourself; never paste it into chat.
-4. **Persist the answers** to `onboarding.json` (see below).
+2. **Memtrace** (Q2 = Yes): registers an existing `memtrace` server per workspace with `--cli-fallback memtrace=memtrace`, so that when the Memtrace MCP server cannot start the broker answers `find`, `callers`, `callees` and `impact` calls through the local `memtrace` CLI. The CLI cannot create a stdio server; if none was discovered, add Memtrace's MCP server to your client config and re-run onboarding.
+3. **Persist the answers** to `onboarding.json` (see section 5 below).
+4. **Offer project setup:** when the current folder is a project and `ignis-project.mjs status --json` reports `setup: "pending"`, the wizard loads `ignis-project-setup` so you can choose now, later or never for this repository.
 
 ---
 
-## 4. `onboarding.json` Schema
+## 4. Project Setup (`/ignis-project-setup`)
+
+After global onboarding is completed or skipped, the first interactive session in a project shows a `[ignis-swarm][Project Setup]` notice offering **`ignis-project-setup`**. You can also invoke `/ignis-project-setup` at any time to reconfigure. Design details: [ADR-017](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-017-project-brief-in-native-rules.md) and [ADR-018](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-018-per-project-trackers-and-backlog.md).
+
+### What `ignis-project-setup` Does
+
+1. **Status:** runs `ignis-project.mjs status --json --cwd "<root>"`.
+   - If `trackerSource` is `"refused"` (git tracks files under `.ignis-swarm/` or git failed), it stops without writing anything.
+   - If `setup` is already `"done"` or `"skipped"`, it stops unless you asked to reconfigure. On reconfigure with an existing brief, it jumps to the questions with the current values and rewrites the brief only if the text or location changed; when no brief exists (for example after an earlier skip), it runs detection from step 3.
+   - **Short path:** if `setup` is `"pending"` and a teammate already committed `.agents/rules/ignis-project.md` (`brief.exists` and `brief.tracked` are both `true`), it skips detection and drafting, asks only the tracker and backlog choice, connects the tracker if needed, saves `project.json`, and runs `mark-fresh` without rewriting the committed brief.
+2. **Offer:** asks **now**, **later** (change nothing; offer comes back next session) or **never** (`ignis-project.mjs skip`, stops prompts for this repository).
+3. **Detect:** runs `ignis-project.mjs detect --json --cwd "<root>"` to inspect languages (from `git ls-files`), package managers (from lockfiles), key files, CI files, `package.json` script names, the `origin` remote host/kind, whether `.git` is present, and whether the repository is empty.
+4. **Bounded investigation:** reads the README and the detected key files, CI files and package scripts (about a dozen reads at most; no walking the source tree; skipped when `empty` is `true`). When Memtrace is enabled and indexed, its codebase briefing may replace reads. It never writes a generated codebase summary.
+5. **Draft:** fills the brief template (`Purpose`, `Commands`, `Layout`, `Conventions`, `Constraints`, `Delivery`), dropping empty sections. The brief holds only facts an agent cannot cheaply discover, verified from step 4 or confirmed by you, stays under **8 KB**, starts with YAML frontmatter containing only `trigger: always_on` and a YAML-safe non-empty `description`, and is checked against secret patterns (private-key/certificate headers, AWS, GitHub, GitLab, Slack and OpenAI-style keys). Never copy values from `.env` or config files; name variables only.
+6. **Questions:** asks at most **four open questions** (purpose; conventions no tool enforces; fragile or do-not-touch areas; delivery — skipping any already answered) plus **two choices**:
+   - **Choice 1 — Brief location:** `shared` (default) or `local` (offered only when `detect` reports `git: true`).
+   - **Choice 2 — Tracker and backlog destination:** local backlog, GitHub, GitLab, Linear, ItsAPlan, or another MCP server, suggested from `detect.remote.kind`, `gh`/`glab` availability, and `onboarding --probe`.
+7. **Connect a tracker** (when needed):
+   - **Linear:** either installs via the official Marketplace card (`antigravity-plugins-partners/plugin/linear`) or registers in the broker with `add-http-mcp linear https://mcp.linear.app/mcp --auth-env LINEAR_API_KEY`.
+   - **ItsAPlan:** if not already in `mcp_config.json`, asks only for the Streamable HTTP URL and runs `add-http-mcp itsaplan <url> --auth-env ITSAPLAN_TOKEN`.
+   - **GitHub / GitLab via `gh` or `glab`:** no broker registration (`mcpServer: null`).
+   - **Another MCP server:** uses its name from `onboarding --probe` as `mcpServer`.
+   - The broker sends a static `Authorization: Bearer` header and runs no OAuth flow; add `NAME="value"` to `~/.ignis-broker/.env` yourself and never paste tokens into chat.
+8. **Write & commit offer:** validates and writes the brief via `write-brief`, saves the tracker/backlog choices via `save`, and for the `shared` location offers to commit `.agents/rules/ignis-project.md` (committed only on your yes, because `/swarm` workers and blind reviews only see a committed brief).
+
+### Where the Brief Lives and Why
+
+- **Shared (default) — `.agents/rules/ignis-project.md`:** committed with the repository, with `trigger: always_on`. Antigravity loads `.agents/rules/*.md` natively in the App, CLI and IDE, so the plugin never injects brief text through a hook (ADR-010 §4). Once committed, `/swarm` worktrees inherit it automatically and changes are reviewed in pull requests.
+- **Local — `.ignis-swarm/project-brief.md`:** machine-local and git-ignored, for a repository you do not want to commit to. Only offered inside a git repository: `SessionStart` prints a fixed pointer (`Read .ignis-swarm/project-brief.md before planning or editing.`) only when `.git` exists and git confirms that nothing under `.ignis-swarm/` is tracked. `/swarm` worktrees do not inherit `.ignis-swarm/`, so the coordinator copies needed brief facts into worker briefs.
+
+### How Freshness Works
+
+`write-brief` and `mark-fresh` record SHA-256 hashes of the repository's key files (manifests, lockfiles, CI files and tool-version files, up to 3 path segments, symlink/junction-checked) in `.ignis-swarm/project.json` under `fingerprint.files`. At `SessionStart`, the hook compares those hashes using plain file reads (no subprocess) and, when `changed + added + removed > 0`, prints only the count and the `status --json` command. At closure, every execution mode checks `status --json` and either edits a copy of the brief and saves it with `write-brief` (if the slice changed what the brief states) or runs `mark-fresh` (if the fingerprint is stale). `/swarm` runs this refresh at the end of Phase 3, before Phase 4 review.
+
+### Per-Project Trackers and the Backlog
+
+Trackers and the backlog destination live in machine-local `.ignis-swarm/project.json`, never in a committed file:
+- If git tracks any file under `.ignis-swarm/` (in any letter case), or git fails inside a git repository, `trackerSource` is `"refused"`: trackers are disabled, no local brief pointer is shown, and all state-writing commands plus `backlog list` refuse to run.
+- A project with `setup: "pending"` or `"skipped"` keeps using any legacy global trackers from `onboarding.json` (`trackerSource: "global"`). A project with `setup: "done"` uses only its own `trackers` list (even when empty).
+- Deferred work goes to either the local `.ignis-swarm/backlog.json` (`backlog: "local"`, default) or the project's first tracker (`backlog: "tracker"`).
+- External backlog issues are created only after you confirm **one batch that names the tracker kind and `ref`** (because issues may be public). When an external tracker call fails, the item falls back to `.ignis-swarm/backlog.json` and the agent reports it.
+
+### Project CLI (`scripts/ignis-project.mjs`)
+
+In the examples below, `<project>` stands for `node <plugin-root>/scripts/ignis-project.mjs`. All commands accept `--cwd <dir>` and `--json`.
+
+```bash
+<project> status --json
+<project> detect --json
+<project> write-brief --file <tmp.md> --location shared
+<project> save --file <choices.json>
+<project> mark-fresh
+<project> skip
+<project> backlog add --title "Follow up on parser edge case" --source plan
+<project> backlog list --status open
+<project> backlog close B-1 --reason moved --ref "#42"
+```
+
+Example `status --json` output:
+
+```json
+{
+  "root": "/path/to/repo",
+  "setup": "done",
+  "brief": {
+    "location": "shared",
+    "path": ".agents/rules/ignis-project.md",
+    "exists": true,
+    "tracked": true
+  },
+  "stale": { "changed": 0, "added": 0, "removed": 0, "files": [] },
+  "trackers": [
+    { "kind": "github", "mcpServer": null, "ref": "owner/repo" }
+  ],
+  "trackerSource": "project",
+  "backlog": {
+    "destination": "tracker",
+    "tracker": { "kind": "github", "mcpServer": null, "ref": "owner/repo" },
+    "open": 0
+  }
+}
+```
+
+---
+
+## 5. `onboarding.json` Schema
 
 Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_BROKER_HOME` or `IGNIS_BROKER_DATA`).
 
@@ -118,11 +202,6 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
   "skipped": false,
   "completedAt": null,
   "brokerManagedServers": ["context7", "serena"],
-  "tracker": { "kind": "itsaplan", "mcpServer": "itsaplan" },
-  "trackers": [
-    { "kind": "itsaplan", "mcpServer": "itsaplan" },
-    { "kind": "linear", "mcpServer": "linear" }
-  ],
   "memtrace": { "enabled": true },
   "reviewRouting": {
     "strategy": "headless_always",
@@ -143,17 +222,17 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
 
 ### Key Fields
 - `completed` / `skipped`: a save sets `completed: true` unless the input has `skipped: true`; an explicit `completed: false` is kept. `completedAt` is filled in when `null`. `--skip` stores `skipped: true, completed: false`.
-- `tracker` / `trackers`: the primary tracker and the full list. `kind` is exactly `none`, `linear`, `itsaplan`, `github` or `other` (lowercase).
+- `tracker` / `trackers` *(legacy global fallback)*: the wizard no longer writes these fields, and a save without them preserves any stored global list (`onboarding --get` still prints them). Projects with `setup: "pending"` or `"skipped"` keep using the stored global list (`kind`: `none`, `linear`, `itsaplan`, `github` or `other`). Configure per-project trackers with `/ignis-project-setup` instead.
 - `memtrace.enabled`: when `true`, `SessionStart` runs `memtrace status` (3 s timeout) and `/plan` queries Memtrace for prior slice context.
 - `reviewRouting.strategy`: `antigravity_gemini_only`, `antigravity_first` or `headless_always`. `headlessBackend` is `null`, `claude` or `codex`; `headlessModel` is a string or `null`; `effort` is a string. Behavior of each strategy: [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]].
 - `planReview.strategy`: `disabled`, `native_subagent` or `headless_always` (the optional one-pass Phase 0 plan review). `headlessBackend` is `null`, `claude` or `codex`; `headlessModel` is `null` or a model slug; `effort` is `low`, `medium`, `high`, `xhigh` or `max` (default `medium`). See [[Five-Phase Swarm Workflow|Five-Phase-Swarm-Workflow]].
-- `executionModes.paidPlan`: `true`, `false` or `null`; tells `/plan` whether `/boost` and `/teamwork` are available on your plan (see Q5 above).
+- `executionModes.paidPlan`: `true`, `false` or `null`; tells `/plan` whether `/boost` and `/teamwork` are available on your plan (see Q4 above).
 - `compaction.transcriptThresholdKb`: transcript size in KB (default `550`) that `hooks/compaction-watch.mjs` compares against. See [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
 - Unknown top-level keys are rejected, as are unknown nested keys inside `planReview` and `executionModes`; each field is type-checked. Invalid JSON reports only a line and column, not the text.
 
 ---
 
-## 5. Managing Onboarding via CLI
+## 6. Managing Onboarding via CLI
 
 ```bash
 # Inspect the saved onboarding state

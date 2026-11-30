@@ -1,6 +1,6 @@
 # Lifecycle Hooks and Guardrails
 
-`ignis-swarm` v1.3.0 ships **5 zero-dependency Node.js lifecycle hooks** registered in `hooks.json` (Node 22 or newer, macOS, Linux and Windows). Whether a hook fails open or fails closed depends on its job: see [section 4](#4-fail-open-or-fail-closed-per-hook). The design is recorded in [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md).
+`ignis-swarm` v1.4.0 ships **5 zero-dependency Node.js lifecycle hooks** registered in `hooks.json` (Node 22 or newer, macOS, Linux and Windows). Whether a hook fails open or fails closed depends on its job: see [section 4](#4-fail-open-or-fail-closed-per-hook). The design is recorded in [ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md) and [ADR-017](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-017-project-brief-in-native-rules.md).
 
 ---
 
@@ -19,15 +19,30 @@
 ## 2. Detailed Behavior per Hook
 
 ### `SessionStart` (`hooks/session-start.mjs`)
-Runs once at session start inside project workspaces (detected by `.git`, `.ignis-swarm`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`). It can print these notices:
-1. **`[ignis-swarm][First-Run Onboarding Required]`** (main interactive sessions only): shown while `onboarding.json` is not `completed`. Subagents and `/swarm` workers never see it. The notice carries redacted MCP/CLI probe summaries.
-2. **`[ignis-swarm][Memtrace]` / `[Memtrace Alert]`** (opt-in): only when onboarding is completed or skipped and `onboarding.memtrace.enabled === true`; runs `memtrace status` with a 3 s timeout.
-3. **`[ignis-swarm][Phase 0 Plan Review]`** (main interactive sessions only and only when `planReview.strategy` is `headless_always`): names the resolved `scripts/run-plan-review.mjs` runner, backend, model and effort. With no backend configured it says so and points to `/ignis-onboarding`. While `onboarding.json` still stores the `native_first` strategy that v1.3.0 removed, one line with the same tag says that it now runs as `native_subagent` without the external CLI fallback and points to `/ignis-onboarding`; it stops once onboarding is saved again.
-4. **`[ignis-swarm][Phase 4 Review Routing]`** (interactive sessions under `headless_always` or `antigravity_first`): the exact `scripts/run-blind-review.mjs` path to use, with `model=none` when no backend is configured. It depends on the saved strategy, not on whether onboarding finished. Silent for subagents and for `antigravity_gemini_only`.
-5. **`[ignis-swarm][Active Plan]` / `[Active Plan Alert]`** (main interactive sessions only): when `.ignis-swarm/active/manifest.json` is `prepared` or `in_progress`, reports the slice ID, goal archetype, mode, status, short base SHA and the plan's age in days. It tells the agent to ask you whether to resume before acting on it, and gives the `ignis-workspace archive` command to abandon it. An invalid or unreadable manifest prints the `[Active Plan Alert]` variant instead, with the same archive command.
-6. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
-7. **`[ignis-broker Alert]`:** validates `.agents/ignis-broker.json` in-process and reports a local config error (`Local config error detected`). An untrusted or changed config names the `trust` command to run.
-8. **`[ignis-broker Notice]`:** the latest fallback, taken from an already-running broker daemon with a 400 ms timeout. It never cold-starts the daemon inside the 5 s budget.
+Runs once at session start inside project workspaces (detected by `.git`, `.ignis-swarm`, `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, or `docs`). Per ADR-010 §4 and ADR-017 §7, it never injects project-file text — only fixed sentences, validated counts, and absolute CLI paths. For project commands, `--cwd "<root>"` is appended only when `<root>` contains no double quote (`"`) and no control characters; otherwise `--cwd` is omitted. It can print these notices:
+1. **`[ignis-swarm][First-Run Onboarding Required]`** (main interactive sessions only): shown while `onboarding.json` is neither `completed` nor `skipped`. Subagents and `/swarm` workers never see it. The notice carries redacted MCP/CLI probe summaries.
+2. **Project notices and static state alerts** (main interactive sessions only; checked by `buildProjectNotices`):
+   - **Tracked state alert (short-circuits all other project/backlog notices):** shown if git tracks any file under `.ignis-swarm/` (in any letter case):
+     > `[ignis-swarm][Project State Alert] git tracks files under .ignis-swarm/; project state is ignored.`
+   - **Invalid `project.json` alert:** shown if `.ignis-swarm/project.json` fails to parse or validate (or if a fingerprinted key file is unreadable), never echoing file content:
+     > `[ignis-swarm][Project State Alert] .ignis-swarm/project.json is invalid or unreadable. Check it with: node "<PROJECT_CLI>" status[--cwd "<root>"]`
+   - **Project setup offer:** shown only when global onboarding is completed or skipped and `.ignis-swarm/project.json` does not exist (while onboarding is pending, only the onboarding notice appears):
+     > `[ignis-swarm][Project Setup] This project has no ignis-swarm setup. Before the user's request, offer it: load skill ignis-project-setup (the user can choose now, later, or never for this project). Status: node "<PROJECT_CLI>" status --json[--cwd "<root>"]`
+   - **Stale project brief:** shown when `compareFingerprint` finds `changed + added + removed > 0` key files since the fingerprint was recorded (counts only, no file names):
+     > `[ignis-swarm][Project Brief] <n> key files changed since the brief was last checked. Offer to refresh it; the list: node "<PROJECT_CLI>" status --json[--cwd "<root>"]`
+   - **Local brief pointer:** shown only when `brief.location === "local"`, `.git` exists, git confirms nothing under `.ignis-swarm/` is tracked, and `.ignis-swarm/project-brief.md` is a regular file (omitted if git fails or there is no `.git`):
+     > `[ignis-swarm][Project Brief] Read .ignis-swarm/project-brief.md before planning or editing.`
+   - **Open local backlog count:** shown only when `.ignis-swarm/backlog.json` exists, git confirms nothing under `.ignis-swarm/` is tracked, and the open item count is greater than zero:
+     > `[ignis-swarm][Backlog] <n> open items in the local backlog. List them before planning: node "<PROJECT_CLI>" backlog list[--cwd "<root>"]`
+   - **Invalid `backlog.json` alert:** shown when `.ignis-swarm/backlog.json` exists (and `.ignis-swarm/` is untracked) but fails to parse or validate, never echoing file content:
+     > `[ignis-swarm][Project State Alert] .ignis-swarm/backlog.json is invalid or unreadable.`
+3. **`[ignis-swarm][Memtrace]` / `[Memtrace Alert]`** (opt-in): only when onboarding is completed or skipped and `onboarding.memtrace.enabled === true`; runs `memtrace status` with a 3 s timeout.
+4. **`[ignis-swarm][Phase 0 Plan Review]`** (main interactive sessions only and only when `planReview.strategy` is `headless_always`): names the resolved `scripts/run-plan-review.mjs` runner, backend, model and effort. With no backend configured it says so and points to `/ignis-onboarding`. While `onboarding.json` still stores the `native_first` strategy that v1.3.0 removed, one line with the same tag says that it now runs as `native_subagent` without the external CLI fallback and points to `/ignis-onboarding`; it stops once onboarding is saved again.
+5. **`[ignis-swarm][Phase 4 Review Routing]`** (interactive sessions under `headless_always` or `antigravity_first`): the exact `scripts/run-blind-review.mjs` path to use, with `model=none` when no backend is configured. It depends on the saved strategy, not on whether onboarding finished. Silent for subagents and for `antigravity_gemini_only`.
+6. **`[ignis-swarm][Active Plan]` / `[Active Plan Alert]`** (main interactive sessions only): when `.ignis-swarm/active/manifest.json` is `prepared` or `in_progress`, reports the slice ID, goal archetype, mode, status, short base SHA and the plan's age in days. It tells the agent to ask you whether to resume before acting on it, and gives the `ignis-workspace archive` command to abandon it. An invalid or unreadable manifest prints the `[Active Plan Alert]` variant instead, with the same archive command.
+7. **Decision index hint:** if `docs/adr/INDEX.md` or `docs/bdr/INDEX.md` exists, it reminds the agent to read the relevant ADRs/BDRs before planning or changing architecture.
+8. **`[ignis-broker Alert]`:** validates `.agents/ignis-broker.json` in-process and reports a local config error (`Local config error detected`). An untrusted or changed config names the `trust` command to run.
+9. **`[ignis-broker Notice]`:** the latest fallback, taken from an already-running broker daemon with a 400 ms timeout. It never cold-starts the daemon inside the 5 s budget.
 
 ### `PreToolUse` (`hooks/pre-tool-use.mjs`)
 A small dispatcher. It sends `run_command` to the command rules (`hooks/command-rules.mjs`) and `invoke_subagent` to the subagent gate (`hooks/subagent-gate.mjs`, loaded lazily only for that tool). Any other tool gets no opinion.

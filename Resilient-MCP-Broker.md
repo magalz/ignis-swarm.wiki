@@ -1,6 +1,6 @@
 # Resilient MCP Broker (`ignis-swarm_broker`)
 
-The bundled **`ignis-broker`** (`scripts/ignis-broker.mjs`, v1.3.0) is a zero-dependency Node.js ESM MCP broker daemon that keeps context overhead minimal and prevents mid-session MCP server crashes or disconnects from breaking long `/swarm` workflows.
+The bundled **`ignis-broker`** (`scripts/ignis-broker.mjs`, v1.4.0) is a zero-dependency Node.js ESM MCP broker daemon that keeps context overhead minimal and prevents mid-session MCP server crashes or disconnects from breaking long `/swarm` workflows.
 
 ---
 
@@ -43,7 +43,7 @@ Instead of injecting dozens of external MCP tool schemas into every turn, `ignis
 
 ### Path B: Cross-Platform CLI (`scripts/ignis-broker.mjs`)
 
-Useful for shell-only subagents, troubleshooting and administration. **15 commands**: `trust`, `list`, `describe`, `call`, `status`, `restart`, `stop`, `daemon`, `mcp-bridge`, `import-mcp`, `discover-mcp`, `register-mcp`, `add-http-mcp`, `unregister-mcp`, `onboarding`. `ignis-broker --version` prints `ignis-broker 1.3.0`. `daemon` and `mcp-bridge` are internal entrypoints that the plugin starts for you.
+Useful for shell-only subagents, troubleshooting and administration. **15 commands**: `trust`, `list`, `describe`, `call`, `status`, `restart`, `stop`, `daemon`, `mcp-bridge`, `import-mcp`, `discover-mcp`, `register-mcp`, `add-http-mcp`, `unregister-mcp`, `onboarding`. `ignis-broker --version` prints `ignis-broker 1.4.0`. `daemon` and `mcp-bridge` are internal entrypoints that the plugin starts for you.
 
 In the examples below `<broker>` stands for `node <plugin-root>/scripts/ignis-broker.mjs`, and every command was run against a throwaway home (`IGNIS_BROKER_HOME`, `IGNIS_BROKER_DATA`, `HOME` and `USERPROFILE` pointing at fresh temp folders).
 
