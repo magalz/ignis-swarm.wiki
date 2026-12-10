@@ -1,6 +1,6 @@
 # Commands and Skills Reference
 
-`ignis-swarm` v1.4.0 bundles **11 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
+`ignis-swarm` v1.5.0 bundles **11 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
 
 In Google Antigravity, every skill in `skills/*/SKILL.md` is loaded via **progressive disclosure** (only its name and description sit in context until activated) and is also directly invocable from the `/` slash-command menu.
 

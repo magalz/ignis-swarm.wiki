@@ -1,6 +1,6 @@
 # Architecture, Troubleshooting and FAQ
 
-This page describes `ignis-swarm` v1.4.0 (Node 22 or newer).
+This page describes `ignis-swarm` v1.5.0 (Node 22 or newer).
 
 ---
 
@@ -44,8 +44,10 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-017** | Project Brief in Native Rules, Deterministic Freshness and a Four-Step Closure | [ADR-017](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-017-project-brief-in-native-rules.md) |
 | **ADR-018** | Per-Project Tracker Binding and a Local Backlog | [ADR-018](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-018-per-project-trackers-and-backlog.md) |
 | **ADR-019** | Opt-In, Token-Minimal Plugin Update Alerts | [ADR-019](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-019-opt-in-plugin-update-alerts.md) |
+| **ADR-020** | DeepSeek ACP Worker Pool, Loopback Gateway Shim, and MCP App Side Panel | [ADR-020](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-020-deepseek-acp-workers-and-mcp-app-panel.md) |
+| **ADR-021** | Configurable Review Fallback Chains | [ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md) |
 
-ADR-017 refines ADR-010 and ADR-016, and ADR-018 refines the tracker part of ADR-004; the later ADR wins where they differ.
+ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004, ADR-019 extends ADR-004, ADR-020 extends ADR-001, ADR-003, ADR-004, and ADR-009, and ADR-021 refines ADR-005, ADR-006, ADR-008, ADR-011, and ADR-014; the later ADR wins where they differ.
 
 ---
 
@@ -84,9 +86,9 @@ ADR-017 refines ADR-010 and ADR-016, and ADR-018 refines the tracker part of ADR
 - **Cause:** `local_checkout` triggers when the plugin root is a symlink, contains a `.git` directory/file, or lives outside `~/.gemini/config/plugins/` (so the installer never overwrites a local development clone). `manual_required` triggers when `agy` is not on `PATH`.
 - **Fix:** For a local dev clone, update via `git pull` instead of `ignis-update.mjs install`. When `agy` is unavailable on `PATH`, run the printed `manualCommand` (`agy plugin install https://github.com/magalz/ignis-swarm` or your Marketplace command) from a shell where `agy` is installed.
 
-### Native `blind-edge-hunter` denied under `headless_always`
-- **Cause:** the `PreToolUse` gate allows the native reviewer only after the runner recorded a fresh `fallback` for the workspace's current `HEAD` (fresh for 10 minutes; a new commit voids it).
-- **Fix:** run the command the deny lists for each git root first, `node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto --cwd "<root>"`. If the headless reviewer gives no verdict, the runner records `fallback` and the native reviewer becomes allowed. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md).
+### Native or `/swarm` reviewer (`blind-edge-hunter` / `acceptance-auditor`) denied by `PreToolUse`
+- **Cause:** Either the requested model matched the hard `pro`/Hydrogen/Gemini Pro Orchestrator ban, or the configured fallback chain starts with an external CLI (`claude`/`codex`) and there is no fresh role-scoped `swarm_handoff` state for the workspace's current `HEAD` whose `allowedSwarmModels` includes the requested model (or a workspace root is `blocked`).
+- **Fix:** Pass an explicit allowed non-Hydrogen model slug (e.g. `gemini-4-neon-high` or `claude-opus-5-5-medium`) and, for external-first chains, run the runner first for each git root: `node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto --execution-context swarm --cwd "<root>" --json` (or `run-acceptance-review.mjs` for acceptance). If external CLI steps fail and reach an `agy` segment, the runner records `swarm_handoff` with `allowedSwarmModels` and the gate opens for those slugs. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md).
 
 ### Headless blind review (`claude` or `codex`) failed or hit quota
 - **Behavior:** `scripts/run-blind-review.mjs` returns `{ "useNative": true, "fallbackToNative": true, "reason": "..." }` so the Coordinator can fall back cleanly to the bundled `blind-edge-hunter` subagent.

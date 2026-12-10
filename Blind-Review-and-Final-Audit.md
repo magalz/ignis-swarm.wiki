@@ -1,6 +1,6 @@
 # Blind Review and Final Audit
 
-`ignis-swarm` v1.4.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests. The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
+`ignis-swarm` v1.5.0 uses a **two-level verification architecture** (`ignis-review`) to prevent confirmation bias, scope creep, and Goodharted tests. The plugin bundles **4 agents**: `@verifier`, `@blind-edge-hunter`, `@acceptance-auditor` and `@doc-auditor`.
 
 ---
 
@@ -36,12 +36,12 @@ Run **once** after all coding waves and Phase 3 (`@doc-auditor` and the coordina
 | `@acceptance-auditor` | `view_file`, `grep_search`, `find_by_name`, `run_command` | inherited | Phase 4 Reviewer B |
 | `@doc-auditor` | `view_file`, `grep_search`, `find_by_name`, plus the three file-writing tools (`write_to_file`, `replace_file_content`, `multi_replace_file_content`) | inherited | Phase 3 documentation (ADR/BDR trail) |
 
-### The native `blind-edge-hunter`
-Defined in `agents/blind-edge-hunter.md`: `subagent: true`, `mainAgent: false`, `model: pro`, `commandExecutionPolicy: sandbox`, `inheritMcp: false`.
+### The native `blind-edge-hunter` and `acceptance-auditor`
+Defined in `agents/blind-edge-hunter.md` and `agents/acceptance-auditor.md`: both set `subagent: true`, `mainAgent: false`, `model: inherit`, `commandExecutionPolicy: sandbox`.
 
-- It has **no file viewer** (no `view_file`) and no MCP. Its `run_command` is meant for `git diff` only.
-- It is **instructed**, not technically prevented, to stay inside the diff. It never edits code.
-- That is the reason a headless reviewer (below) is the stronger isolation: it receives the diff and nothing else.
+- `blind-edge-hunter` has **no file viewer** (no `view_file`) and `inheritMcp: false`. Its `run_command` is meant for `git diff` only, and it is instructed (not technically prevented) to stay inside the diff — which is why headless execution (`run-blind-review.mjs`) provides stronger diff-only isolation.
+- `acceptance-auditor` has `view_file` and `inheritMcp: true` to verify the approved plan, project trackers, and `docs/{adr,bdr}/`.
+- **Hard model ban:** neither `blind-edge-hunter` nor `acceptance-auditor` may run on `"pro"`, Hydrogen, or Gemini Pro Orchestrator models. This is enforced structurally across `scripts/lib/review-chain.mjs`, onboarding, all three review runners, and the `PreToolUse` gate ([ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md)).
 
 ### What it hunts
 1. **Logic & invariant bugs:** off-by-one errors, inverted conditions, broken error propagation, missing state transitions, silent data loss.
@@ -51,75 +51,92 @@ Defined in `agents/blind-edge-hunter.md`: `subagent: true`, `mainAgent: false`, 
 
 ---
 
-## 4. `reviewRouting` Strategies
+## 4. Configurable Review Fallback Chains (`reviewRouting`)
 
-Chosen during `/ignis-onboarding` (stored in `onboarding.json`). Onboarding first asks whether you want an external cross-family reviewer at all; a yes leads to the Phase 4 strategy question, and the external-CLI question is also asked when Phase 0 plan review is `headless_always`.
+Chosen during `/ignis-onboarding` (stored in `onboarding.json` under `reviewRouting` and `planReview`). Instead of a single external CLI plus a binary native fallback, `ignis-swarm` uses an ordered **1–5 step fallback chain** (`strategy: "chain"`, `fallbackChain: [{ provider, model, effort }, ...]`) across `claude`, `codex`, and `agy` ([ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md)).
 
-| `reviewRouting.strategy` | Behavior | Enforced by a hook? |
-| :--- | :--- | :--- |
-| **`antigravity_gemini_only`** *(default)* | Always invokes the bundled native `blind-edge-hunter`. No external CLI needed. | No |
-| **`antigravity_first`** | Invokes the native `blind-edge-hunter` first. When native quota runs out, runs the runner with `--backend auto --fallback` to use your configured headless CLI. | No: only a `SessionStart` notice |
-| **`headless_always`** | Runs the headless reviewer first (`--backend auto`) to save native quota. The native `blind-edge-hunter` is allowed **only** after the runner reports `fallbackToNative: true`. | Yes: a `PreToolUse` gate denies the native reviewer without a fresh fallback state |
+### Built-in Presets & Custom Chains
+- **External CLI -> Internal Quota Claude -> Gemini Neon High** (3 steps, e.g. `claude` or `codex` → `agy/claude-opus-5-5-medium` → `agy/gemini-4-neon-high`)
+- **Internal Quota Claude -> Gemini Neon High** (2 `agy` steps)
+- **External CLI -> Gemini Neon High** (2 steps)
+- **Gemini Neon High only** *(default)*: `[{ provider: "agy", model: "gemini-4-neon-high", effort: null }]`
+- **Custom fallback chain:** any 1–5 ordered steps across `claude`, `codex`, and `agy`.
 
-The hook does not make anyone run Phase 4. It reacts only when the native `blind-edge-hunter` is invoked under `headless_always` ([ADR-006](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-006-enforced-phase4-blind-review-routing.md), decision 1).
+### Validation & Legacy Compatibility
+- Every model slug must match `^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$` (blocks leading `-` flag injection).
+- `pro`, Hydrogen, and Gemini Pro Orchestrator models are **rejected unconditionally** in schemas, CLI flags, and `PreToolUse` hooks.
+- `effort` is allowed only on `claude` steps (`low|medium|high|xhigh|max`); `agy` steps require an explicit non-Hydrogen model slug.
+- **Legacy v1.x configs** (`antigravity_gemini_only`, `antigravity_first`, `headless_always`) continue working on `version: 1` via deterministic translation to chains ending in `agy/gemini-4-neon-high` (never `pro`/Hydrogen), and `SessionStart` emits a one-line migration notice until onboarding is re-saved.
 
 ---
 
-## 5. Headless Runner (`scripts/run-blind-review.mjs`)
+## 5. Headless & Hybrid Runners (`run-blind-review.mjs` & `run-acceptance-review.mjs`)
+
+Both Phase 4 reviewers share the same fallback-chain engine (`scripts/lib/review-chain.mjs` + `scripts/lib/headless-cli.mjs`) and support **hybrid execution**:
+- **Standalone (`--execution-context standalone`, default):** runs every step (`claude`, `codex`, and `agy`) headlessly in order until one returns a valid verdict (`Status: PASS` or `Status: ISSUES`).
+- **Inside `/swarm` (`--execution-context swarm`):** runs leading external CLI steps (`claude`/`codex`) headlessly; when execution reaches an `agy` segment, returns `{ "swarmHandoff": true, "swarmSteps": [...], "nextResumeIndex": ... }` and persists a `swarm_handoff` review state with `allowedSwarmModels` so the Coordinator can spawn a native `/swarm` worker on an explicit allowed slug. If that `/swarm` segment fails and non-`agy` steps remain later in the chain, the Coordinator resumes the runner with `--start-index <nextResumeIndex>`.
 
 ```bash
-# Auto-route according to onboarding.json
-node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto
+# Phase 4 blind diff review (standalone or inside /swarm)
+node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto [--execution-context swarm] --json
 
-# Fallback pass under antigravity_first (native quota ran out)
-node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto --fallback
+# Phase 4 acceptance & audit review (auto-loads .ignis-swarm/active/plan.md when --plan is omitted)
+node <plugin-root>/scripts/run-acceptance-review.mjs --base <base-sha> --backend auto [--plan <plan.md>] [--execution-context swarm] --json
 
-# Print the native decision without spawning anything
-node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend native --json
+# Resume remaining chain steps after a failed /swarm segment
+node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto --execution-context swarm --start-index <n> --json
 
-# Check the CLI and your entitlement before a slice (spends real usage)
-node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
+# Smoke-test any provider (claude, codex, or agy with --model <slug>; spends real usage)
+node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend agy --model gemini-4-neon-high
 ```
 
 ### Flags
-- `--base <git-ref>`: base for `git diff <base>...HEAD` (required whenever a diff is collected; not needed for `--smoke-test` or `--backend native`).
+- `--base <git-ref>`: base for `git diff <base>...HEAD` (required whenever a diff is collected; not needed for `--smoke-test`).
 - `--cwd <dir>`: repository directory (default: the current directory).
-- `--backend <auto|native|claude|codex>`: routing mode (default `auto`). Anything else exits 1 with `unsupported backend: <name>`.
-- `--fallback`: lets `auto` under `antigravity_first` invoke the configured `headlessBackend`.
-- `--model <name>`, `--effort <level>`: overrides (Claude defaults to `opus`; effort defaults to the saved `reviewRouting.effort`, else `high`).
+- `--plan <file>` *(acceptance runner only)*: explicit plan file (max 512 KiB). When omitted, auto-loads `.ignis-swarm/active/plan.md` after verifying `lstatSync`/`realpathSync` containment inside `repoRoot`.
+- `--backend <auto|claude|codex|agy>`: routing mode (default `auto`). `--backend native` exits 1.
+- `--execution-context <standalone|swarm>`: standalone headless execution (default) vs hybrid `/swarm` handoff for `agy` segments.
+- `--start-index <n>`: resume index when continuing after a failed `/swarm` handoff segment.
+- `--model <name>`, `--effort <level>`: single-step overrides (disallowed `pro`/Hydrogen models exit 1; `--model` cannot be combined with `--backend auto` on a multi-step chain).
 - `--timeout-ms <ms>`: default `180000` for a review, `45000` for `--smoke-test`.
-- `--json`: structured output instead of the raw review text.
-- `--smoke-test`: requires `--backend claude` or `codex` (it exits 1 otherwise); sends a one-word prompt and prints `{ "ok": ..., "backend", "model", "output", "stderr" }`. It exits 0 even when `ok` is false, so read the JSON.
+- `--json`: structured output including `attempts`, `verdict`, `swarmHandoff`, `swarmSteps`, `nextResumeIndex`, and `blocked`.
+- `--smoke-test`: requires `--backend claude`, `codex`, or `agy` (with `--model <slug>` for `agy`); sends a one-word prompt and prints `{ "ok": ..., "backend", "model", "output", "stderr" }`. It exits 0 even when `ok` is false, so read the JSON.
 
-The environment variables `IGNIS_CLAUDE_CMD`, `IGNIS_CODEX_CMD` and `IGNIS_REVIEW_MAX_DIFF_BYTES` (default 20 MiB) are listed on [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
+The environment variables `IGNIS_CLAUDE_CMD`, `IGNIS_CODEX_CMD`, `IGNIS_AGY_CMD` and `IGNIS_REVIEW_MAX_DIFF_BYTES` (default 20 MiB) are listed on [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
 
-### How headless isolation works
-- **Claude Code:** runs with the diff on standard input, **no tools** (`--tools ""`), no setting sources, slash commands disabled, `--strict-mcp-config` with an empty MCP config, and no session persistence. It sees only the diff.
-- **Codex CLI:** runs with `exec --sandbox read-only` and the prompt plus diff on standard input. Its flags have not been verified against every release.
-- **Empty diff:** a zero-byte diff returns at once without spawning a CLI (state `empty`).
-- **Graceful fallback:** a missing binary, a timeout, a non-zero exit, a diff over the size cap, or output without a verdict makes the runner print `{ "useNative": true, "fallbackToNative": true, "reason": "..." }`, so the Coordinator can then use the native `blind-edge-hunter`. For example, with a bad `IGNIS_CLAUDE_CMD` the reason reads `CLI binary not found: <name>`.
-- **Verdict contract:** the reviewer must end with one line, `Status: PASS` or `Status: ISSUES`. A reply with no such line is treated as a fallback, so a zero exit code alone never counts as a review.
+### How isolation & safety work
+- **Blind review (`run-blind-review.mjs`):**
+  - **Claude Code:** diff on stdin, `--tools ""`, no setting sources, slash commands disabled, `--strict-mcp-config` with an empty MCP config, and no session persistence.
+  - **Codex CLI:** `exec --sandbox read-only` in an isolated empty temp `cwd` with prompt + diff on stdin.
+  - **Antigravity (`agy`):** stream-json headless mode with a temporary `--settings` file denying all tools, an empty temporary `cwd`, and untrusted-input boundary markers.
+  - **Empty diff:** a zero-byte diff returns immediately without spawning a CLI (state `empty`).
+- **Acceptance review (`run-acceptance-review.mjs`):**
+  - Runs in the real repository `cwd` with read-only permissions (`claude`: `--tools Read,Grep,Glob,Bash` + `--disallowedTools Edit,Write,NotebookEdit`; `codex`: `--sandbox read-only`; `agy`: `--sandbox` denying `write_file(*)`, `mcp(*)`, `execute_url(*)`, `read_url(*)`).
+  - **Working-tree immutability guard:** captures `snapshotWorkingTree` (`HEAD`, `git status --porcelain`, and bounded diff hash) before and after every step. If a reviewer modifies tracked/untracked files or creates a commit, the chain aborts immediately (`abort: true`, `mutatedWorkingTree: true`) and records `blocked` without falling through.
+  - **Empty diff with a plan:** does **not** short-circuit when `planPath` is present, so plan compliance is still audited; short-circuits to `empty` only when both `planPath` is null and `diffBytes === 0`.
+- **Verdict contract:** every reviewer must end with `Status: PASS` or `Status: ISSUES`. Missing verdicts, timeouts, missing binaries, or non-zero exits fall through to the next step; if every step fails, the runner returns `blocked: true` and persists `blocked`.
 
 ---
 
-## 6. Per-Workspace Review State
+## 6. Role-Scoped Per-Workspace Review State
 
-The runner is the only writer of the review state; the `PreToolUse` gate is the reader.
+The runners are the only writers of review state; the `PreToolUse` gate is the reader.
 
-- One JSON file per git workspace root: `<dataDir>/blind-review/<sha256(key)>.json`. No shared marker, no lock.
-- Status is `fallback` (the headless reviewer gave no verdict; native review allowed), `reviewed` (a verdict came back) or `empty` (empty diff).
+- Separate directories per role so a blind diff review can never satisfy or overwrite an acceptance audit state (and vice versa):
+  - `<dataDir>/blind-review/<sha256(key)>.json` (role `blind`)
+  - `<dataDir>/acceptance-review/<sha256(key)>.json` (role `acceptance`)
+- Valid statuses are `reviewed`, `empty`, `swarm_handoff`, and `blocked` (the legacy `"fallback"` status was removed in ADR-021).
+- `swarm_handoff` records carry a validated, non-empty `allowedSwarmModels` list and are persisted **only** when `--backend auto` is used, no non-`agy` step was skipped via `--start-index`, and every handoff model belongs to the configured chain.
 - A state is fresh for **10 minutes** and only while it matches the workspace's current `HEAD`: a new commit voids it.
-- Uncommitted edits made after a review do not void it. After a `fallback`, the native reviewer reads the live diff; after `reviewed` or `empty`, the gate's deny lists the runner command for each git root, to run again when files changed since that review.
-- In a multi-root workspace every git root needs a fresh state, and native review is allowed only when at least one root is a `fallback`.
-- The runner writes state only with `--backend auto`, or when `--backend` equals the configured `headlessBackend`. For example, `--backend claude` under the default strategy writes nothing.
+- In a multi-root workspace, every git root needs a fresh state, and `reviewGateDecision()` fails closed (`allow: false`) if **any** root is `blocked`.
 
-Full rules: [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md) and [ADR-005](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-005-headless-blind-review-runners.md).
+Full rules: [ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md), [ADR-008](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-008-per-workspace-review-state-and-verdict.md), and [ADR-005](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-005-headless-blind-review-runners.md).
 
 ---
 
 ## 7. Reviewer B: `@acceptance-auditor`
 
-Runs at the high-reasoning tier with access to the plan, the project's `trackers` from `ignis-project.mjs status --json` (none when `trackerSource` is `refused`), and `docs/{adr,bdr}/`:
+Runs via `scripts/run-acceptance-review.mjs` (using the same configured fallback chain, never `pro`/Hydrogen) with access to the plan, the project's `trackers` from `ignis-project.mjs status --json` (none when `trackerSource` is `refused`), and `docs/{adr,bdr}/`:
 1. Verifies every planned task, issue and BDD criterion is satisfied by code and passing behavioral tests.
 2. Verifies cross-task integration seams hold together end to end.
 3. Confirms every flagged `[ADR]`/`[BDR]` exists as its own file, is listed in `INDEX.md`, and is linked in the connected tracker (when `trackers` is non-empty and `trackerSource` is not `refused`).

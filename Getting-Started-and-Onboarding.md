@@ -1,6 +1,6 @@
 # Getting Started and Onboarding
 
-This guide covers installing `ignis-swarm` v1.4.0, completing the interactive `/ignis-onboarding` wizard, running `/ignis-project-setup` for a repository, the persisted `~/.ignis-broker/onboarding.json` state, and reconfiguring or resetting your setup later. The wizards are defined in [`skills/ignis-onboarding/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-onboarding/SKILL.md) and [`skills/ignis-project-setup/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-project-setup/SKILL.md); this page summarizes both.
+This guide covers installing `ignis-swarm` v1.5.0, completing the interactive `/ignis-onboarding` wizard, running `/ignis-project-setup` for a repository, the persisted `~/.ignis-broker/onboarding.json` state, and reconfiguring or resetting your setup later. The wizards are defined in [`skills/ignis-onboarding/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-onboarding/SKILL.md) and [`skills/ignis-project-setup/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-project-setup/SKILL.md); this page summarizes both.
 
 ---
 
@@ -35,7 +35,7 @@ agy plugin install .
 agy plugin list
 ```
 
-You should see `ignis-swarm (enabled, 1.4.0)` with **11 skills, 4 agents, 1 rule, 5 hooks and 1 MCP server**. The four agents are `verifier`, `acceptance-auditor`, `doc-auditor` and `blind-edge-hunter`.
+You should see `ignis-swarm (enabled, 1.5.0)` with **11 skills, 4 agents, 1 rule, 5 hooks and 1 MCP server**. The four agents are `verifier`, `acceptance-auditor`, `doc-auditor` and `blind-edge-hunter`.
 
 ### Updating & Opt-In Update Alerts
 
@@ -71,7 +71,8 @@ In the examples below, `<broker>` stands for `node <plugin-root>/scripts/ignis-b
 
 This read-only probe reports (secrets redacted):
 - **Discovered MCP servers** from `~/.gemini/config/mcp_config.json`, with `alreadyManaged`, `disabled` and `suggestedPerWorkspace` flags. The broker's own entry is excluded.
-- **Local CLI availability** (`claude`, `codex`, `memtrace`).
+- **Local CLI availability** (`claude`, `codex`, `agy`, `memtrace`).
+- **Antigravity (`agy`) models** (`agy.claudeModels` and `agy.geminiNeonModels`, excluding banned `pro`/Hydrogen models).
 - **Codex models** from `~/.codex/models_cache.json` and `~/.codex/config.toml`, when Codex is installed.
 - **`localBrokerConfig`:** `null` when the repository has no `.agents/ignis-broker.json`; otherwise its path, whether it is trusted, and its redacted servers.
 
@@ -85,25 +86,26 @@ A repository can ship `.agents/ignis-broker.json`, and that file can start comma
 
 Editing the file afterwards voids the trust, and `${VAR}` references are never expanded in a local config. Details, limits and the file format: [[Resilient MCP Broker|Resilient-MCP-Broker]], [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md) and [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
 
-### Step 2: The Interactive Questions (Q1 to Q6, plus Q7–Q8)
+### Step 2: The Interactive Questions (Q1 to Q7, plus Q8–Q9)
 
-Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q6**, then **Q7 and Q8 only if Q3 is Yes or Q5 is `headless_always`**. There is no issue-tracker question here: tracker binding and registration (Linear, ItsAPlan, GitHub, GitLab) moved to `/ignis-project-setup` in v1.4.0.
+Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q7**, then **Q8 and Q9 only when Q3 or Q5 needs `agy` model selection, custom steps, or an external CLI**. There is no issue-tracker question here: tracker binding and registration (Linear, ItsAPlan, GitHub, GitLab) moved to `/ignis-project-setup` in v1.4.0.
 
 | Question | Mode | What it configures |
 | :--- | :--- | :--- |
 | **Q1: MCP Broker** | Multi-select | Which discovered MCP servers `ignis-broker` manages (all, individual names, or none). Never edits your `mcp_config.json`. |
 | **Q2: Opt-In Memtrace** | Single-select | Enables the `SessionStart` Memtrace health check and, when a `memtrace` MCP server is configured, routes it through the broker. |
-| **Q3: Cross-Family Blind Reviewer** | Single-select | Whether to use another model family (Claude Code CLI or Codex CLI) for the Phase 4 blind review. **No** saves `antigravity_gemini_only` and skips Q7 (Q8 is still asked if Q5 is `headless_always`). |
+| **Q3: Phase 4 Reviewer Fallback Chain** | Single-select | Ordered 1–5 step fallback chain (`reviewRouting.strategy: "chain"`, `fallbackChain`) for `run-blind-review.mjs` and `run-acceptance-review.mjs`: presets (`External CLI -> Internal Quota Claude -> Gemini Neon High`, `Internal Quota Claude -> Gemini Neon High`, `External CLI -> Gemini Neon High`, `Gemini Neon High only`) or a custom 1–5 step chain. `pro`/Hydrogen models are excluded. |
 | **Q4: Antigravity Plan Tier** | Single-select | `executionModes.paidPlan`. **Yes** → `true`: `/plan` includes `/boost` and `/teamwork` whenever they fit. **No** → `false`: `/plan` keeps them in the tradeoff table marked "not available on your plan" and never recommends them. **Not sure / skip** → `null`: `/plan` tags them `(Paid plan)`, says the tier is not recorded, and offers to record it. |
-| **Q5: Phase 0 Plan Review** | Single-select | `planReview.strategy`: `disabled` (no plan review), `native_subagent` (one fresh-context native plan reviewer), or `headless_always` (the external CLI directly, which then also needs Q8). The plan-review effort defaults to `medium`. |
+| **Q5: Phase 0 Plan Review** | Single-select | `planReview.strategy`: `disabled`, `native_subagent` (fresh-context Antigravity plan reviewer), or `chain` (reuse Phase 4 chain, pick a preset, or build a custom 1–5 step chain; default `effort: "medium"`). `pro`/Hydrogen models are excluded. |
 | **Q6: Opt-In Update Alerts** | Single-select | `updateAlerts.enabled`. **Yes** → `true`: `SessionStart` checks for newer stable releases at most once every 24 hours via a bounded `HEAD` redirect check. **No** → `false` (default): zero network requests and zero prompt tokens. |
-| **Q7: Phase 4 Routing Priority** *(only if Q3 = Yes)* | Single-select | `headless_always` (external CLI first; native only as a fallback) or `antigravity_first` (native first; external CLI when native quota runs out). |
-| **Q8: External CLI Backend** *(whenever Q3 = Yes or Q5 is `headless_always`)* | Single-select | `claude` (Opus; `effort: high` for Phase 4, `medium` for Phase 0) or `codex` (a probed Sol model slug, or the Codex config default). The choice is shared by Phase 4 and headless Phase 0 review. Optionally runs a smoke test. |
+| **Q7: Opt-In DeepSeek ACP Workers** | Single-select | `workers.enabled`. **No** (default) uses Antigravity native workers only; **Yes** enables opt-in DeepSeek Direct API ACP workers via the localhost gateway (`DEEPSEEK_API_KEY`). See [ADR-020](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-020-deepseek-acp-workers-and-mcp-app-panel.md). |
+| **Q8: Internal Quota (`agy`) Models & Custom Chain Steps** *(only if Q3 or Q5 needs `agy` selection or a custom chain)* | Single-select | Selects probed `agy.claudeModels` / `agy.geminiNeonModels` slugs (e.g. `claude-opus-5-5-medium`, `gemini-4-neon-high`) or confirms 1–5 custom chain steps (`claude`, `codex`, `agy`). |
+| **Q9: External CLI Backend** *(whenever Q3 or Q5 includes an external CLI step)* | Single-select | `claude` (Claude Code CLI — Opus; `effort: "medium"` unless overridden) or `codex` (a probed Sol model slug, or the Codex config default). Optionally runs a smoke test. |
 
-The smoke test sends a one-word prompt to the chosen CLI and spends real usage:
+The smoke test sends a one-word prompt to any configured provider (`claude`, `codex`, or `agy` with `--model <slug>`) and spends real usage:
 
 ```bash
-node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
+node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend <claude|codex|agy> [--model <slug>]
 ```
 
 It exits 0 even when it fails, so read the printed `ok` field. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]].
@@ -217,7 +219,12 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
   "brokerManagedServers": ["context7", "serena"],
   "memtrace": { "enabled": true },
   "reviewRouting": {
-    "strategy": "headless_always",
+    "strategy": "chain",
+    "fallbackChain": [
+      { "provider": "codex", "model": null, "effort": null },
+      { "provider": "agy", "model": "claude-opus-5-5-medium", "effort": null },
+      { "provider": "agy", "model": "gemini-4-neon-high", "effort": null }
+    ],
     "headlessBackend": "codex",
     "headlessModel": null,
     "effort": "high"
@@ -225,12 +232,14 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
   "compaction": { "transcriptThresholdKb": 550 },
   "planReview": {
     "strategy": "disabled",
+    "fallbackChain": null,
     "headlessBackend": null,
     "headlessModel": null,
     "effort": "medium"
   },
   "executionModes": { "paidPlan": null },
-  "updateAlerts": { "enabled": false }
+  "updateAlerts": { "enabled": false },
+  "workers": { "enabled": false }
 }
 ```
 
@@ -238,8 +247,8 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
 - `completed` / `skipped`: a save sets `completed: true` unless the input has `skipped: true`; an explicit `completed: false` is kept. `completedAt` is filled in when `null`. `--skip` stores `skipped: true, completed: false`.
 - `tracker` / `trackers` *(legacy global fallback)*: the wizard no longer writes these fields, and a save without them preserves any stored global list (`onboarding --get` still prints them). Projects with `setup: "pending"` or `"skipped"` keep using the stored global list (`kind`: `none`, `linear`, `itsaplan`, `github` or `other`). Configure per-project trackers with `/ignis-project-setup` instead.
 - `memtrace.enabled`: when `true`, `SessionStart` runs `memtrace status` (3 s timeout) and `/plan` queries Memtrace for prior slice context.
-- `reviewRouting.strategy`: `antigravity_gemini_only`, `antigravity_first` or `headless_always`. `headlessBackend` is `null`, `claude` or `codex`; `headlessModel` is a string or `null`; `effort` is a string. Behavior of each strategy: [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]].
-- `planReview.strategy`: `disabled`, `native_subagent` or `headless_always` (the optional one-pass Phase 0 plan review). `headlessBackend` is `null`, `claude` or `codex`; `headlessModel` is `null` or a model slug; `effort` is `low`, `medium`, `high`, `xhigh` or `max` (default `medium`). See [[Five-Phase Swarm Workflow|Five-Phase-Swarm-Workflow]].
+- `reviewRouting`: `strategy: "chain"` with `fallbackChain` (1–5 ordered steps across `claude`, `codex`, `agy`; default is `[{ provider: "agy", model: "gemini-4-neon-high", effort: null }]`). Legacy v1.x strategies (`antigravity_gemini_only`, `antigravity_first`, `headless_always`) remain readable on `version: 1` and translate deterministically to chains ending in `agy/gemini-4-neon-high`. `pro`/Hydrogen models are rejected unconditionally. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md).
+- `planReview`: `strategy` is `disabled`, `native_subagent`, `chain` (with `fallbackChain`), or legacy `headless_always`; `disabled` and `native_subagent` take strict precedence over any stored `fallbackChain`. `effort` is `low`, `medium`, `high`, `xhigh` or `max` (default `medium`). See [[Five-Phase Swarm Workflow|Five-Phase-Swarm-Workflow]].
 - `executionModes.paidPlan`: `true`, `false` or `null`; tells `/plan` whether `/boost` and `/teamwork` are available on your plan (see Q4 above).
 - `updateAlerts.enabled`: boolean (default `false`); single source of truth for opt-in `SessionStart` update alerts (ephemeral cache, snooze, and skipped versions live separately in `~/.ignis-broker/update-state.json`).
 - `compaction.transcriptThresholdKb`: transcript size in KB (default `550`) that `hooks/compaction-watch.mjs` compares against. See [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
