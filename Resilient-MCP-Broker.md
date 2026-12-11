@@ -184,3 +184,20 @@ Use the key `servers`, not `mcpServers`: a file with the wrong key parses as zer
 - **Expansion is global-only.** `${VAR}` is expanded from `.env` first, then the process environment, in the global `servers.json` only.
 - **Error masking.** Errors the broker returns (stdio, HTTP, MCP and fallback errors, and what `status` shows) mask expanded `${VAR}` values, header values, URL credentials and query values, and stdio `env` values of 4 or more characters as `***`. Shorter values are not masked, and a secret an upstream server echoes in an unknown shape is not either. Printed configs are redacted differently: `import-mcp --dry-run`, `trust` and `onboarding --probe` show every `env` and header value as `***REDACTED***`, whatever its length, and the URL without credentials, query or fragment. Details: SECURITY.md, "Secrets".
 - **Spill-to-file truncation.** When a tool output exceeds `maxOutputBytes` or `maxOutputLines` (unless `full: true`), the broker writes the full response to `~/.ignis-broker/spill/` and returns a compact preview plus `_meta: { truncated: true, spillPath: "..." }`, so agents can read targeted line ranges without flooding their context.
+
+---
+
+## 6. Unified Swarm & Reviewer Mission Control (`ui://ignis-swarm/workers.html`)
+
+In addition to the 4 broker meta-tools, `ignis-swarm_broker` serves a single-file, zero-dependency SEP-1865 MCP App side panel at **`ui://ignis-swarm/workers.html`** backed by 7 user-facing worker tools (`worker_board`, `worker_spawn`, `worker_send`, `worker_cancel`, `worker_status`, `worker_apply_diff`, `worker_stop`) plus 2 app-only UI tools (`worker_ui_snapshot`, `worker_ui_action`). Full design: [ADR-020](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-020-deepseek-acp-workers-and-mcp-app-panel.md) and [ADR-025](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-025-unified-swarm-and-reviewer-board.md).
+
+### Three Unified Sources (`BoardAggregator`, `version: 1`)
+
+| Source | Prefix / ID | Controls | Cost Accounting |
+| :--- | :--- | :--- | :--- |
+| **Native `/swarm` workers** (`scripts/workers/native-swarm.mjs`) | `native:<swarmId>:<member>` | **Read-only** (roster, plan threads, board messages, tail `transcript.jsonl` tokens, cached `share`/`branch` worktree diffs) | `estimatedCostUsd: null` (never billed as USD) |
+| **DeepSeek ACP workers** (`scripts/workers/pool.mjs`) | `<workerId>` | **Full control** (`spawn`, `send`, `cancel`, `stop`, `apply_diff`, live ACP events, worktree diffs) | **Exclusive `DeepSeek Est. USD`** |
+| **Level 2 Reviewers** (`scripts/workers/review-runs.mjs`) | `review:<runId>` | **Live streaming + Cooperative `cancel`** across `claude`, `codex`, and `agy` fallback chains | `estimatedCostUsd: null` (never billed as USD) |
+
+- **Works even without DeepSeek:** calling `worker_board` (done automatically at `/swarm` Phase 1) opens the unified panel even when DeepSeek workers are disabled or `DEEPSEEK_API_KEY` is unset, surfacing native `/swarm` workers and Level 2 reviewers cleanly.
+- **Security boundaries:** strict `brainDir` `fs.realpathSync` containment for host swarm metadata/transcripts; `share`/`branch`-only git worktree validation with `fs.realpathSync.native` canonicalization; secret redaction across snapshots, diffs, and review streams; zero `innerHTML` and zero external URLs in `ui/workers-panel.html`; fixed metadata-only `ui/message` coordinator notifications.

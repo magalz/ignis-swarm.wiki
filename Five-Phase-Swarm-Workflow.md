@@ -64,9 +64,11 @@ Run on a **High-Reasoning Planning** model tier before any execution. The full a
 
 The **`/swarm` Coordinator** does **not** write production code itself — it dispatches waves, enforces contracts, tracks state, manages compaction checkpoints, writes any backlog items from the main checkout, and judges verification reports.
 
-At the start of Phase 1, the Coordinator runs `ignis-project.mjs status --json --cwd "<main-checkout>"`:
-- If the brief is `shared`, exists, and is untracked, it warns that workers and blind reviews will not see the brief until it is committed and offers to commit it (without blocking).
-- If the brief is `local`, workers cannot read `.ignis-swarm/project-brief.md` because linked worktrees do not inherit `.ignis-swarm/`; the Coordinator copies the brief facts each task needs into that worker's brief.
+At the start of Phase 1, the Coordinator:
+- Opens the **Unified Swarm & Reviewer Mission Control** side panel by calling `worker_board` unconditionally alongside native `open_board` (even when DeepSeek workers are disabled or `DEEPSEEK_API_KEY` is unset), giving live visibility into native `/swarm` workers (read-only), DeepSeek ACP workers (full control), and Level 2 external/chain reviewers (live streaming + cooperative cancel) with strict DeepSeek-only `Est. USD` cost accounting ([ADR-025](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-025-unified-swarm-and-reviewer-board.md)).
+- Runs `ignis-project.mjs status --json --cwd "<main-checkout>"`:
+  - If the brief is `shared`, exists, and is untracked, it warns that workers and blind reviews will not see the brief until it is committed and offers to commit it (without blocking).
+  - If the brief is `local`, workers cannot read `.ignis-swarm/project-brief.md` because linked worktrees do not inherit `.ignis-swarm/`; the Coordinator copies the brief facts each task needs into that worker's brief.
 
 ### Mandatory 5-Field Nuclear Worker Brief
 

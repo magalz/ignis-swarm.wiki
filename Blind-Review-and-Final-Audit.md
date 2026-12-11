@@ -116,6 +116,12 @@ The environment variables `IGNIS_CLAUDE_CMD`, `IGNIS_CODEX_CMD`, `IGNIS_AGY_CMD`
   - **Empty diff with a plan:** does **not** short-circuit when `planPath` is present, so plan compliance is still audited; short-circuits to `empty` only when both `planPath` is null and `diffBytes === 0`.
 - **Verdict contract:** every reviewer must end with `Status: PASS` or `Status: ISSUES`. Missing verdicts, timeouts, missing binaries, or non-zero exits fall through to the next step; if every step fails, the runner returns `blocked: true` and persists `blocked`.
 
+### Live Reviewer Telemetry & Cooperative Cancellation (`ADR-025`)
+All three headless review runners (`run-plan-review.mjs`, `run-blind-review.mjs`, and `run-acceptance-review.mjs`) execute via `executeFallbackChainAsync` / `invokeCliAsync` (while preserving 100% backwards-compatible synchronous library exports) and surface live progress in the unified Mission Control panel (`ui://ignis-swarm/workers.html`):
+- **Fail-open telemetry:** atomic `0o600` records under `<dataDir>/review-runs/<runId>.json` capture active fallback chain steps, redacted stdout/stderr stream chunks (4 KiB per-event cap, `400ms` throttled flushes), and terminal verdicts. An unwritable data directory never alters runner exit codes or output.
+- **Cooperative PID-safe cancel:** clicking **Cancel** in the side panel (or calling `worker_cancel` on `review:<runId>`) writes an atomic `<runId>.cancel` sentinel, marks the run `cancelled`, and on POSIX sends graceful `SIGTERM` to `runnerPid` (excluding protected PIDs `<= 1`, `process.pid`, `process.ppid`). Inside the runner, `watchCancel` aborts the active child process tree, guarantees `finally` temp-dir cleanup, and halts the fallback chain immediately without advancing to step `i + 1`. For acceptance reviews, `verifyAcceptanceWorkingTree` still runs before exit so any pre-cancel mutation is caught.
+- **Zero USD cost accounting:** external and chain reviewers always report `usage.estimatedCostUsd: null` and never contribute to `DeepSeek Est. USD` totals.
+
 ---
 
 ## 6. Role-Scoped Per-Workspace Review State

@@ -18,11 +18,11 @@ Use this Wiki for deep operational guides, exact CLI & configuration references,
 - [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] — Per-task `@verifier`, the four agents, configurable 1–5 step `reviewRouting` fallback chains (excluding `pro`/Hydrogen), role-scoped per-workspace review state, headless/hybrid runners (`run-blind-review.mjs` and `run-acceptance-review.mjs`), and working-tree immutability checks.
 
 ### Operating the MCP Broker & Guardrails
-- [[Resilient MCP Broker|Resilient-MCP-Broker]] — Architecture, 4 MCP meta-tools, all 15 CLI commands, local-config trust, local-first/global-fallback config, `.env` secrets, and spill-to-file truncation.
+- [[Resilient MCP Broker|Resilient-MCP-Broker]] — Architecture, 4 MCP meta-tools, unified Swarm & Reviewer Mission Control (`ui://ignis-swarm/workers.html`), all 15 CLI commands, local-config trust, local-first/global-fallback config, `.env` secrets, and spill-to-file truncation.
 - [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]] — Exact behavior of all 5 lifecycle hooks, project setup / brief / backlog notices, active-plan and plan-review notices, the `PreToolUse` command rules and host decision table, which hooks fail open or closed, and every environment variable.
 
 ### Architecture & Troubleshooting
-- [[Architecture, Troubleshooting and FAQ|Architecture-Troubleshooting-and-FAQ]] — The 8 core principles, ADR summaries (`ADR-001` to `ADR-021`), common failure modes & fixes, and FAQ.
+- [[Architecture, Troubleshooting and FAQ|Architecture-Troubleshooting-and-FAQ]] — The 8 core principles, ADR summaries (`ADR-001` to `ADR-025`), common failure modes & fixes, and FAQ.
 
 ---
 
@@ -35,6 +35,6 @@ Use this Wiki for deep operational guides, exact CLI & configuration references,
 | [[Five-Phase-Swarm-Workflow]] | Adaptive Phase 0 (3 archetypes, 4 modes, optional plan review), `.ignis-swarm/active/` prep, 5-field nuclear brief, compaction handoffs, four-step closure |
 | [[TDD-BDD-and-Audit-Documentation]] | Red-Green-Refactor, anti-over-mocking, mutation testing, 1-file ADRs/BDRs, per-project tracker profiles (including GitLab) and backlog |
 | [[Blind-Review-and-Final-Audit]] | `@verifier`, `blind-edge-hunter`, `@acceptance-auditor`, 4 agents, configurable `reviewRouting` fallback chains, `run-blind-review.mjs` & `run-acceptance-review.mjs` (Claude/Codex/`agy`), role-scoped review state |
-| [[Resilient-MCP-Broker]] | Daemon architecture, 4 meta-tools, 15 CLI commands, config precedence, Windows `.cmd` support |
+| [[Resilient-MCP-Broker]] | Daemon architecture, 4 meta-tools, unified Mission Control (`worker_board` / `ui://ignis-swarm/workers.html`), 15 CLI commands, config precedence, Windows `.cmd` support |
 | [[Lifecycle-Hooks-and-Guardrails]] | Exact rules for all 5 hooks, command rules, fail-open or closed per hook, project / active-plan / plan-review / update notices, audit JSONL logs, `compaction-watch`, `stop-gate`, env vars |
-| [[Architecture-Troubleshooting-and-FAQ]] | 8 principles, ADR-001 to ADR-021, `.ignis-swarm/` layout, troubleshooting playbook, FAQ |
+| [[Architecture-Troubleshooting-and-FAQ]] | 8 principles, ADR-001 to ADR-025, `.ignis-swarm/` layout, troubleshooting playbook, FAQ |

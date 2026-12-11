@@ -46,8 +46,12 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-019** | Opt-In, Token-Minimal Plugin Update Alerts | [ADR-019](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-019-opt-in-plugin-update-alerts.md) |
 | **ADR-020** | DeepSeek ACP Worker Pool, Loopback Gateway Shim, and MCP App Side Panel | [ADR-020](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-020-deepseek-acp-workers-and-mcp-app-panel.md) |
 | **ADR-021** | Configurable Review Fallback Chains | [ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md) |
+| **ADR-022** | Workspace Lifecycle Transitions and Archive Reason Validation | [ADR-022](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-022-workspace-lifecycle-transitions-and-archive-validation.md) |
+| **ADR-023** | Section-Isolated Tolerant Onboarding Load with Fail-Closed Review Routing and Diagnostics | [ADR-023](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-023-section-isolated-onboarding-load-and-diagnostics.md) |
+| **ADR-024** | Local Broker Trust Servers Shape Guard and Single-Read Hash-Summary Binding | [ADR-024](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-024-local-broker-trust-shape-guard-and-single-read-binding.md) |
+| **ADR-025** | Unified Swarm and Reviewer Mission Control Board | [ADR-025](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-025-unified-swarm-and-reviewer-board.md) |
 
-ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004, ADR-019 extends ADR-004, ADR-020 extends ADR-001, ADR-003, ADR-004, and ADR-009, and ADR-021 refines ADR-005, ADR-006, ADR-008, ADR-011, and ADR-014; the later ADR wins where they differ.
+ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004, ADR-019 extends ADR-004 and updates the wizard numbering in ADR-018, ADR-020 extends ADR-001, ADR-003, ADR-004, and ADR-009, ADR-021 refines ADR-005, ADR-006, ADR-008, ADR-011, and ADR-014, ADR-022 refines ADR-013 and ADR-015, ADR-023 refines ADR-014 and ADR-021, ADR-024 refines ADR-007, and ADR-025 extends ADR-020 and ADR-021; the later ADR wins where they differ.
 
 ---
 
