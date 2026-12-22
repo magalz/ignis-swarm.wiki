@@ -93,7 +93,7 @@ Manages opt-in update alerts (`onboarding.json` `updateAlerts.enabled`), ephemer
 | `snooze [--hours <1..720>]` | Snoozes update prompts for 24 hours by default (or `<1..720>` hours). |
 | `skip <version>` | Permanently skips a specific stable semver (`X.Y.Z`) and clears any active snooze (50-entry FIFO cap). |
 | `enable` | Sets `updateAlerts.enabled: true` in `onboarding.json` and clears any active snooze. |
-| `disable` | Sets `updateAlerts.enabled: false` in `onboarding.json` (succeeds even if `update-state.json` is corrupt). |
+| `disable` | Sets `updateAlerts.enabled: false` in `onboarding.json` (succeeds even if `update-state.json` is corrupt; refused with `not saved:` while a stored review chain is damaged). |
 | `install` | Refuses local dev checkouts/symlinks, detects Antigravity Marketplace installs via `agy plugin list --json` (`ignis-swarm@<source>` for validated safe slugs, GitHub fallback), stops the local `ignis-broker` daemon, runs `agy plugin install` from `os.tmpdir()`, verifies `plugin.json`, and updates state. Guarded by `PreToolUse` (`force_ask`). |
 
 Every command accepts `--json` and `--help`. See [[Getting Started and Onboarding|Getting-Started-and-Onboarding]] and [ADR-019](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-019-opt-in-plugin-update-alerts.md).

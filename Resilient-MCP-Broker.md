@@ -18,7 +18,7 @@ flowchart LR
 Key design properties (see [ADR-001](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-001-node-esm-broker-daemon-architecture.md), [ADR-002](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-002-local-first-config-with-global-fallback.md), [ADR-003](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-003-per-workspace-pooling-and-cross-platform-cleanup.md), [ADR-007](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-007-local-config-trust.md), [ADR-009](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-009-node-22-minimum.md)):
 - **Zero external dependencies:** pure Node.js ESM, **Node 22 or newer**.
 - **Localhost only:** the daemon binds to `127.0.0.1` on an ephemeral port, checks a per-run random Bearer token with `crypto.timingSafeEqual`, and caps request bodies at 16 MiB.
-- **Lazy auto-start and version-safe reuse:** any bridge or CLI call starts the detached daemon (even `status`). Older in-memory bridges reuse newer same-major daemons instead of killing them on plugin upgrades.
+- **Lazy auto-start and version-safe reuse:** any bridge or CLI call starts the detached daemon (even `status`). Older in-memory bridges reuse newer same-major daemons instead of killing them on plugin upgrades. A daemon of a newer major version that answers is left running, and the older client gets an error that names both versions. A lock file keeps concurrent starts and stops apart ([ADR-034](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-034-daemon-lock-and-newer-daemon.md)).
 - **Concurrent cold-start deduplication:** parallel calls to an idle backend share one in-flight connection, and live config edits invalidate pools through `configDigest`.
 - **Windows `.cmd`/`.bat` support:** npm/Node `.cmd` shims are unwrapped to `process.execPath` with `shell: false`; other `.cmd`/`.bat` calls reject CR, LF, NUL and double quotes.
 - **Process-tree cleanup:** orphaned backend trees are reaped on eviction or daemon shutdown.
@@ -55,8 +55,8 @@ In the examples below `<broker>` stands for `node <plugin-root>/scripts/ignis-br
 <broker> describe <server> <tool>   # full input schema
 <broker> call <server> <tool> --args '{"text":"hi"}'
 echo '{"text":"hi"}' | <broker> call <server> <tool> --stdin
-<broker> restart <server>           # prints: evicted N pooled backend(s).
-<broker> stop                       # prints: ignis-broker daemon stopped.
+<broker> restart <server>           # restarts MCP servers the broker holds; prints: evicted N pooled backend(s).
+<broker> stop                       # ends the broker process; prints: ignis-broker daemon stopped.
 
 # Discovery and registration (your ~/.gemini/config/mcp_config.json is never modified)
 <broker> discover-mcp --from <mcp_config.json>
@@ -69,6 +69,7 @@ echo '{"text":"hi"}' | <broker> call <server> <tool> --stdin
 ```
 
 Notes on the commands (exit codes were checked: a failing command exits `1` with an `error:` line, for example `register-mcp` with no flags, an unknown command, or `list <server>` when the backend cannot start):
+- **`restart` and `stop` differ.** `restart` stops the pooled MCP servers the broker holds, busy ones at once; the daemon stays up and the next use starts them again. `stop` ends the broker process and fails, naming its pid, if it survives; the next use starts it again. The daemon also exits after `idleTimeoutSecs` without traffic.
 - **`import-mcp` merges.** It reads the `mcpServers` object of an Antigravity MCP config and writes each server into `servers.json`. Servers already in `servers.json` that the source does not mention are kept; a server with the same name is replaced by the imported entry (imported servers start with `perWorkspace: false`, so run `register-mcp --per-workspace` afterwards, or register instead of importing). The broker's own entry is skipped. `--dry-run` prints the result with every `env` and header value as `***REDACTED***`.
 - **`register-mcp`** takes `--all` or `--servers a,b`, plus `--per-workspace a,b` (pool one backend per workspace) and `--cli-fallback name=command` (stored as `cliFallback` on that server's entry). Only the value `memtrace` has an effect: when every backend for that server fails with a startup, transport, config or timeout error, the broker runs the local `memtrace` CLI (override with `IGNIS_MEMTRACE_CMD`) for the `find`, `callers`, `callees` and `impact` tools (aliases such as `find_symbol` and `get_impact` map to them) and returns that output, recorded as a `cli_fallback` event. Other tools get the original error. Same-named servers are replaced, so re-registering resets `--per-workspace` and `--cli-fallback`: pass them again.
 - **`add-http-mcp ... --auth-env VAR`** only writes a `${VAR}` header reference and stores no value. Put the token in `~/.ignis-broker/.env` or the environment. `--header-name` changes the header (default `Authorization`).
@@ -176,6 +177,8 @@ Use the key `servers`, not `mcpServers`: a file with the wrong key parses as zer
 | `spillTtlHours` | `24` | Retention window for spill files under `~/.ignis-broker/spill/` |
 | `retryOnTransportError` | `true` | Reconnect and retry once on transport crash/EOF |
 
+A `tools/call` over HTTP whose answer breaks off, or is not a JSON-RPC answer, ends with a `protocol` error. It is not repeated and not sent to the global server or the command-line fallback, because the server may have run the tool. A `tools/call` that times out is not repeated either ([ADR-033](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-033-lost-http-answer-not-repeated.md)).
+
 ---
 
 ## 5. Secrets, Error Masking & Spill-to-File Truncation
@@ -197,7 +200,19 @@ In addition to the 4 broker meta-tools, `ignis-swarm_broker` serves a single-fil
 | :--- | :--- | :--- | :--- |
 | **Native `/swarm` workers** (`scripts/workers/native-swarm.mjs`) | `native:<swarmId>:<member>` | **Read-only** (roster, plan threads, board messages, tail `transcript.jsonl` tokens, cached `share`/`branch` worktree diffs) | `estimatedCostUsd: null` (never billed as USD) |
 | **DeepSeek ACP workers** (`scripts/workers/pool.mjs`) | `<workerId>` | **Full control** (`spawn`, `send`, `cancel`, `stop`, `apply_diff`, live ACP events, worktree diffs) | **Exclusive `DeepSeek Est. USD`** |
-| **Level 2 Reviewers** (`scripts/workers/review-runs.mjs`) | `review:<runId>` | **Live streaming + Cooperative `cancel`** across `claude`, `codex`, and `agy` fallback chains | `estimatedCostUsd: null` (never billed as USD) |
+| **Level 2 Reviewers** (`scripts/workers/review-runs.mjs`) | `reviewer:<runId>` | **Live streaming + Cooperative `cancel`** across `claude`, `codex`, and `agy` fallback chains | `estimatedCostUsd: null` (never billed as USD) |
 
 - **Works even without DeepSeek:** calling `worker_board` (done automatically at `/swarm` Phase 1) opens the unified panel even when DeepSeek workers are disabled or `DEEPSEEK_API_KEY` is unset, surfacing native `/swarm` workers and Level 2 reviewers cleanly.
 - **Security boundaries:** strict `brainDir` `fs.realpathSync` containment for host swarm metadata/transcripts; `share`/`branch`-only git worktree validation with `fs.realpathSync.native` canonicalization; secret redaction across snapshots, diffs, and review streams; zero `innerHTML` and zero external URLs in `ui/workers-panel.html`; fixed metadata-only `ui/message` coordinator notifications.
+- **Failed actions are shown** ([ADR-037](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-037-failed-panel-actions-and-finished-verdicts.md)): a banner names the action and the worker. An action that gets no answer in time may still have run. Typed text is cleared only after a send that worked. A cancel that arrives after a review finished ends with a conflict and keeps the verdict; a narrow race remains.
+
+### DeepSeek ACP Workers (Opt-In)
+
+- **Off until turned on:** turn workers on with `/ignis-onboarding` (Q7) and set `DEEPSEEK_API_KEY`. Without that a spawn is refused ([ADR-035](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-035-worker-settings-and-cost.md)).
+- **Saved settings are read at each spawn:** the saved `defaultModel` and `sandbox` apply when the spawn names none, and the saved `maxWorkers` always applies. A worker that waits for a message counts until `worker_stop`. A changed key in `~/.ignis-broker/.env` is used from the next spawn. A key in the environment of the daemon wins over that file, and changing it needs a daemon restart (`stop`).
+- **Models** ([ADR-032](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-032-deepseek-models-thinking-and-restored-reasoning.md)): `deepseek-flash` (default) and `deepseek-v4-pro`, each with 1,000,000 tokens of context and 384,000 of output. A spawn with another name is refused.
+- **Prices** are estimates from the published table of 2026-12-22, not a bill. `Est. USD` is added turn by turn, at twice the rate in DeepSeek's peak hours (01-04 and 06-10 UTC, Monday to Friday).
+- **Permissions** ([ADR-036](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-036-worker-reads-and-one-time-permissions.md)): outside `permissionMode: "full"`, a read, search or write that names a path outside the worker's workspace is refused, as are network requests, and a command is allowed only with the sandbox on. An approval covers one request. A refusal can end the turn; when there is no other answer, the result says what was refused, and the next `worker_send` continues.
+- **What the checks do not cover:** they see only the permission requests that `agy` sends. It sends none for your temp folder, and in tests with `agy` 1.6.2 on Windows none for reads inside the workspace. Search patterns are not inspected, and what an approved command does is not confined. `permissionMode: "full"` approves everything, and is rejected with `isolation: "shared"`. Keep `sandbox: true` and `isolation: "worktree"`.
+- **Redaction limits:** worker events and answers mask the DeepSeek keys used since the broker started and the gateway token, not other values of `.env`. A secret split by the end of a turn can still show its last part.
+- Full list of limits: [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).

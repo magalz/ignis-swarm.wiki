@@ -85,7 +85,7 @@ node "<plugin-root>/scripts/ignis-project.mjs" status --json --cwd "<repo root>"
   - A project with `setup: "pending"` or `"skipped"` keeps using any legacy global trackers from `onboarding.json` (`trackerSource: "global"`, with `ref: null`; omit `-R` and name the current repo in the confirmation).
   - A project with `setup: "done"` uses only its own `trackers` list (even when empty).
   - If git tracks any file under `.ignis-swarm/` (in any letter case), or git fails inside a git repository, `trackerSource` is `"refused"`: no tracker is used and the agent tells the user.
-- When `trackers` is empty (the default), no tracker call is made and plans, ADRs, BDRs and playbooks stay strictly in the repository. When it has entries, Phase 0 (`/plan`) and Phase 3 (`@doc-auditor`) apply each action to **every** entry, using that entry's column:
+- When `trackers` is empty (the default), no tracker call is made and plans, ADRs, BDRs and playbooks stay strictly in the repository. When it has entries, Phase 0 (`/plan`) and Phase 3 (`@doc-auditor`) apply each action to **every** entry, using that entry's column. `@doc-auditor` cannot run commands: the Coordinator puts `trackers` and `trackerSource` in its brief (without them it uses no tracker and says so), and posts the entries with `mcpServer: null` from the text it reports:
 
 | Action | none *(empty `trackers`)* | `linear` (`https://mcp.linear.app/mcp`) | `itsaplan` (Streamable HTTP MCP) | `github` (MCP or `gh` CLI) | `gitlab` (`glab` CLI or GitLab MCP) |
 | :--- | :--- | :--- | :--- | :--- | :--- |

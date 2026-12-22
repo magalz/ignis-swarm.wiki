@@ -50,8 +50,20 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-023** | Section-Isolated Tolerant Onboarding Load with Fail-Closed Review Routing and Diagnostics | [ADR-023](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-023-section-isolated-onboarding-load-and-diagnostics.md) |
 | **ADR-024** | Local Broker Trust Servers Shape Guard and Single-Read Hash-Summary Binding | [ADR-024](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-024-local-broker-trust-shape-guard-and-single-read-binding.md) |
 | **ADR-025** | Unified Swarm and Reviewer Mission Control Board | [ADR-025](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-025-unified-swarm-and-reviewer-board.md) |
+| **ADR-026** | Reviewer Model Policy: Neon or Carbon Among Gemini Models | [ADR-026](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-026-reviewer-model-policy.md) |
+| **ADR-027** | The Phase 4 Gate and Review Settings Fail Closed | [ADR-027](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-027-phase4-gate-fails-closed.md) |
+| **ADR-028** | Strict Approval, Loose Rejection in the Review Verdict | [ADR-028](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-028-strict-review-verdict.md) |
+| **ADR-029** | Resuming a Hybrid Review Chain | [ADR-029](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-029-resume-hybrid-review-chain.md) |
+| **ADR-030** | Headless Reviewers Are Isolated from the Plugin Hooks | [ADR-030](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-030-headless-reviewer-isolation.md) |
+| **ADR-031** | Unsafe Paths Are Left Out of Suggested Commands | [ADR-031](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-031-paths-in-suggested-commands.md) |
+| **ADR-032** | DeepSeek Models, Thinking and Restored Reasoning | [ADR-032](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-032-deepseek-models-thinking-and-restored-reasoning.md) |
+| **ADR-033** | A Tool Call Whose HTTP Answer Is Lost Is Not Repeated | [ADR-033](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-033-lost-http-answer-not-repeated.md) |
+| **ADR-034** | The Daemon Lock and a Newer Daemon | [ADR-034](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-034-daemon-lock-and-newer-daemon.md) |
+| **ADR-035** | Worker Settings and Cost | [ADR-035](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-035-worker-settings-and-cost.md) |
+| **ADR-036** | What a DeepSeek Worker May Read, and Permissions That Cover One Request | [ADR-036](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-036-worker-reads-and-one-time-permissions.md) |
+| **ADR-037** | Failed Panel Actions and Finished Review Verdicts | [ADR-037](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-037-failed-panel-actions-and-finished-verdicts.md) |
 
-ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004, ADR-019 extends ADR-004 and updates the wizard numbering in ADR-018, ADR-020 extends ADR-001, ADR-003, ADR-004, and ADR-009, ADR-021 refines ADR-005, ADR-006, ADR-008, ADR-011, and ADR-014, ADR-022 refines ADR-013 and ADR-015, ADR-023 refines ADR-014 and ADR-021, ADR-024 refines ADR-007, and ADR-025 extends ADR-020 and ADR-021; the later ADR wins where they differ.
+ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004, ADR-019 extends ADR-004 and updates the wizard numbering in ADR-018, ADR-020 extends ADR-001, ADR-003, ADR-004, and ADR-009, ADR-021 refines ADR-005, ADR-006, ADR-008, ADR-011, and ADR-014, ADR-022 refines ADR-013 and ADR-015, ADR-023 refines ADR-014 and ADR-021, ADR-024 refines ADR-007, ADR-025 extends ADR-020 and ADR-021, ADR-026 refines ADR-021, ADR-027 refines ADR-005, ADR-006, ADR-019, and ADR-023, ADR-028 refines ADR-008, ADR-029 refines ADR-021 and extends ADR-008, ADR-030 refines ADR-005, ADR-012, and ADR-021, ADR-031 refines ADR-007, ADR-014, and ADR-017, ADR-032 refines ADR-020, ADR-033 refines ADR-002, ADR-034 refines ADR-001, ADR-035 refines ADR-020 and ADR-023, ADR-036 refines ADR-020, and ADR-037 refines ADR-020 and ADR-025; the later ADR wins where they differ.
 
 ---
 
@@ -86,16 +98,37 @@ ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004
 - **Cause:** the `PreToolUse` command rules (`hooks/command-rules.mjs`) deny `--no-verify` (and `commit -n`), a `core.hooksPath` override, force pushes naming `main`/`master`, deleting them on a remote, `git reset --hard`, and root or home deletion. They ask for your confirmation (`force_ask`) on other force pushes, `git push --mirror`, `git clean -f`, `ignis-broker trust`, `ignis-update.mjs install`, and command lines too nested or large to analyse.
 - **Fix:** Run the underlying hook or check instead of bypassing it, use a reversible operation (e.g., `git stash` / `git checkout -- <file>`), or rewrite history on a feature branch, where a force push asks instead of denying. The rules are a best-effort pattern scan, not a sandbox. Full list and limits: [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
 
+### A save or `ignis-update disable` is refused with `not saved:`
+- **Cause:** a stored review chain is damaged (invalid step, refused model or too many steps), and the save neither replaces that chain nor moves that section to a strategy that needs no chain.
+- **Fix:** run `/ignis-onboarding` and choose the chain again. If `onboarding.json` is not valid JSON or not an object, correct the file, or run `ignis-broker onboarding --reset`, which discards every saved choice.
+
+### A client says the daemon `is newer than this client`
+- **Cause:** an older client found a running daemon of a newer major version. The daemon is left running ([ADR-034](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-034-daemon-lock-and-newer-daemon.md)).
+- **Fix:** restart the session so it loads the installed plugin, or update `ignis-swarm`.
+
+### A DeepSeek worker spawn is refused
+- **Cause:** workers are off until you turn them on with `/ignis-onboarding` (Q7), the settings file cannot be loaded, `DEEPSEEK_API_KEY` is missing, the model name is not accepted, or the saved `maxWorkers` are already open.
+- **Fix:** follow the message. A worker that waits for a message counts until `worker_stop`. See [[Resilient MCP Broker|Resilient-MCP-Broker]].
+
 ### `ignis-update.mjs install` refused with `local_checkout` or `manual_required`
 - **Cause:** `local_checkout` triggers when the plugin root is a symlink, contains a `.git` directory/file, or lives outside `~/.gemini/config/plugins/` (so the installer never overwrites a local development clone). `manual_required` triggers when `agy` is not on `PATH`.
 - **Fix:** For a local dev clone, update via `git pull` instead of `ignis-update.mjs install`. When `agy` is unavailable on `PATH`, run the printed `manualCommand` (`agy plugin install https://github.com/magalz/ignis-swarm` or your Marketplace command) from a shell where `agy` is installed.
 
 ### Native or `/swarm` reviewer (`blind-edge-hunter` / `acceptance-auditor`) denied by `PreToolUse`
-- **Cause:** Either the requested model matched the hard `pro`/Hydrogen/Gemini Pro Orchestrator ban, or the configured fallback chain starts with an external CLI (`claude`/`codex`) and there is no fresh role-scoped `swarm_handoff` state for the workspace's current `HEAD` whose `allowedSwarmModels` includes the requested model (or a workspace root is `blocked`).
-- **Fix:** Pass an explicit allowed non-Hydrogen model slug (e.g. `gemini-4-neon-high` or `claude-opus-5-5-medium`) and, for external-first chains, run the runner first for each git root: `node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto --execution-context swarm --cwd "<root>" --json` (or `run-acceptance-review.mjs` for acceptance). If external CLI steps fail and reach an `agy` segment, the runner records `swarm_handoff` with `allowedSwarmModels` and the gate opens for those slugs. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md).
+- **Cause:** one of these:
+  - The model is refused for review. Among Gemini models only Neon and Carbon may review; Hydrogen, Helium, Orchestrator, other Gemini families and the bare aliases `pro` and `flash` are refused ([ADR-026](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-026-reviewer-model-policy.md)).
+  - The call is an `invoke_subagent` reviewer call, which must go through the runner.
+  - The `swarm` call adds the reviewer with `fork`, or names no model.
+  - The chain starts with an external CLI (`claude`/`codex`) and there is no fresh `swarm_handoff` for that role, the current `HEAD` and the current chain that allows the model (or a workspace root is `blocked`).
+  - `onboarding.json` cannot be read, the review chain is unconfigured, or the gate itself failed.
+- **Fix:** pass an allowed model slug (for example `gemini-4-neon-high` or `claude-opus-5-5-medium`), without `fork`. For external-first chains, run the runner first for each git root: `node <plugin-root>/scripts/run-blind-review.mjs --base <base-sha> --backend auto --execution-context swarm --cwd "<root>" --json` (or `run-acceptance-review.mjs` for acceptance). If the external CLI steps fail and the chain reaches an `agy` segment, the runner records `swarm_handoff` with `allowedSwarmModels` and the gate opens for those slugs. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-027](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-027-phase4-gate-fails-closed.md).
+
+### A runner returns `swarmHandoff: true` with a `stateError`, or a resume is refused
+- **Cause:** the handoff was not recorded, so the gate will not accept the reviewer. A resume with `--start-index` that skips an external CLI step is accepted only when the stored handoff has the same `HEAD` and chain, is at most 2 hours old, and points at that index ([ADR-029](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-029-resume-hybrid-review-chain.md)).
+- **Fix:** run the runner again with `--backend auto` and without `--start-index` or `--model`. After a new commit or a chain change, the chain starts again from the beginning.
 
 ### Headless blind review (`claude` or `codex`) failed or hit quota
-- **Behavior:** `scripts/run-blind-review.mjs` returns `{ "useNative": true, "fallbackToNative": true, "reason": "..." }` so the Coordinator can fall back cleanly to the bundled `blind-edge-hunter` subagent.
+- **Behavior:** the runner goes on to the next step of the chain. When every step fails, it returns `blocked: true` with a `reason` and the `attempts`. That is not an approval: report `BLOCKED`.
 - **Verify auth independently** (this sends a real one-word prompt and spends usage; it exits 0 even when it fails, so read the `ok` field):
   ```bash
   node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
