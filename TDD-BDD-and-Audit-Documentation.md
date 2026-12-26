@@ -1,6 +1,6 @@
 # TDD/BDD and Audit Documentation
 
-`ignis-swarm` separates **what** the code does (expressed in clean, self-documenting code and behavioral tests) from **why** a decision was made (recorded in auditable ADR/BDR files).
+`ignis-swarm` v2.0.0 separates **what** the code does (expressed in clean, self-documenting code and behavioral tests) from **why** a decision was made (recorded in auditable ADR/BDR files).
 
 ---
 
@@ -68,7 +68,7 @@ docs/
 - **Playbooks (`docs/playbooks/<kebab-slug>.md`):** Operational, deployment, or recovery procedures.
 - **Lifecycle status values in `INDEX.md`:** `Accepted`, `Superseded-by:<NEW-ID>`, `Refuted`, `Deprecated`, or `Stale`.
 
-> **Deterministic enforcement:** `hooks/stop-gate.mjs` scans `docs/adr/` and `docs/bdr/` at turn end and blocks completion if any `ADR-NNN` or `BDR-NNN` file is not indexed in its corresponding `INDEX.md`.
+> **Deterministic enforcement:** `hooks/stop-gate.mjs` scans `docs/adr/` and `docs/bdr/` at turn end and blocks completion, at most twice per user turn, if any `ADR-NNN` or `BDR-NNN` file is not indexed in its corresponding `INDEX.md`.
 
 ---
 
@@ -89,11 +89,11 @@ node "<plugin-root>/scripts/ignis-project.mjs" status --json --cwd "<repo root>"
 
 | Action | none *(empty `trackers`)* | `linear` (`https://mcp.linear.app/mcp`) | `itsaplan` (Streamable HTTP MCP) | `github` (MCP or `gh` CLI) | `gitlab` (`glab` CLI or GitLab MCP) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Fetch epic / issues** | Local plan and `INDEX.md` only | `list_issues` / `get_issue` / `get_project` for `ref` | `list_projects` / `get_project` / `list_issues` / `search_issues` / `get_issue` / `get_issue_by_number` for `ref` | `list_issues` / `get_issue`, or `gh issue list -R <ref>` / `gh issue view <n> -R <ref>` | `list_issues` / `get_issue`, or `glab issue list -R <ref>` / `glab issue view <n> -R <ref>` |
-| **Create / update tasks** | Local plan and `/swarm` board | `create_issue` / `update_issue` for `ref` | `create_issue` / `update_issue` / `move_issue` for `ref` | `create_issue` / `update_issue`, or `gh issue create -R <ref> --title <t> --body-file <f>` | `create_issue` / `update_issue`, or `glab issue create -R <ref> -t <t> --description-file <f>` |
+| **Fetch epic / issues** | Local plan and `INDEX.md` only | `list_issues` / `get_issue` / `get_project` for `ref` | `list_projects` / `get_project` / `list_issues` / `search_issues` / `get_issue` / `get_issue_by_number` for `ref` | `list_issues` / `search_issues` / `issue_read`, or `gh issue list -R <ref>` / `gh issue view <n> -R <ref>` | `list_issues` / `get_issue`, or `glab issue list -R <ref>` / `glab issue view <n> -R <ref>` |
+| **Create / update tasks** | Local plan and `/swarm` board | `save_issue` for `ref` (without `id` it creates, with `id` it updates) | `create_issue` / `update_issue` / `move_issue` for `ref` | `issue_write` (`method` `create` or `update`), or `gh issue create -R <ref> --title <t> --body-file <f>` | `create_issue` / `update_issue`, or `glab issue create -R <ref> -t <t> --description-file <f>` |
 | **Create ADR / BDR** | Repo file + `INDEX.md` | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (+ optional `create_document`) | Repo file + `INDEX.md` (repo is source of truth) | Repo file + `INDEX.md` (repo is source of truth) |
-| **Link doc to issue** | Cross-reference in `INDEX.md` | `update_issue` / `create_attachment` for `ref` | `link_document_issue` / `link_issues` for `ref` | Reference repo path / commit URL (`gh issue comment <n> -R <ref> --body-file <f>`) | Reference repo path / commit URL (`glab issue note <n> -R <ref> -m <text>`) |
-| **Decision audit comment** | Board report + `INDEX.md` | `create_comment` for `ref` | `add_comment` for `ref` | `add_issue_comment`, or `gh issue comment <n> -R <ref> --body-file <f>` | `add_issue_comment`, or `glab issue note <n> -R <ref> -m <text>` |
+| **Link doc to issue** | Cross-reference in `INDEX.md` | `save_issue` / `create_attachment` for `ref` | `link_document_issue` / `link_issues` for `ref` | Reference repo path / commit URL (`gh issue comment <n> -R <ref> --body-file <f>`) | Reference repo path / commit URL (`glab issue note <n> -R <ref> -m <text>`) |
+| **Decision audit comment** | Board report + `INDEX.md` | `save_comment` for `ref` | `add_comment` for `ref` | `add_issue_comment`, or `gh issue comment <n> -R <ref> --body-file <f>` | `add_issue_comment`, or `glab issue note <n> -R <ref> -m <text>` |
 | **Add a backlog item** | `ignis-project.mjs backlog add ... --source <s>` | Create issue after batch confirmation for `ref` | Create issue after batch confirmation for `ref` | Create issue after batch confirmation (`gh issue create -R <ref> --title <t> --body-file <f>`) | Create issue after batch confirmation (`glab issue create -R <ref> -t <t> --description-file <f>`) |
 
 ### Backlog Rules
@@ -101,6 +101,8 @@ node "<plugin-root>/scripts/ignis-project.mjs" status --json --cwd "<repo root>"
 - **Single-batch confirmation:** never create issues in an external tracker without user confirmation — propose them as **one batch that names the tracker kind and `ref`**, and create them only after confirmation.
 - **Local fallback:** when creating a backlog issue in an external tracker fails, add the item to `.ignis-swarm/backlog.json` with `backlog add` and tell the user.
 - **Coordinator-only writes:** only the Coordinator writes the backlog, from the main checkout (`--source plan` for Split/YAGNI cuts, `--source swarm` for worker follow-ups, `--source review` once for unfixed Phase 4 findings, `--source user` for user items). `/swarm` workers report follow-ups on the board and never write `.ignis-swarm/backlog.json` themselves, because a linked worktree's `.ignis-swarm/` is deleted with the worktree.
+
+Tool names change between versions of these servers. When the connected server lists other names, use its tool for the same action.
 
 For `other`, use the tools of that entry's `mcpServer` that match each action, and skip an action that has none. The authoritative table is [`skills/ignis-audit-docs/references/tracker-profiles.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-audit-docs/references/tracker-profiles.md).
 

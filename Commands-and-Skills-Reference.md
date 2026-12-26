@@ -1,6 +1,6 @@
 # Commands and Skills Reference
 
-`ignis-swarm` v1.5.0 bundles **11 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
+`ignis-swarm` v2.0.0 bundles **11 skills**, **1 always-on rule (`rules/AGENTS.md`)**, **4 custom agents** (`verifier`, `blind-edge-hunter`, `acceptance-auditor`, `doc-auditor`), **5 hooks** and **1 MCP server** (the broker).
 
 In Google Antigravity, every skill in `skills/*/SKILL.md` is loaded via **progressive disclosure** (only its name and description sit in context until activated) and is also directly invocable from the `/` slash-command menu.
 
@@ -30,7 +30,7 @@ If you type **`/ignis-swarm`** directly without invoking native **`/swarm`**, th
 
 | Skill / Command | Triggered Automatically When... | Works Standalone via `/`? | Primary Output |
 | :--- | :--- | :--- | :--- |
-| **`/ignis-onboarding`** | First interactive session (onboarding neither `completed` nor `skipped`) or user asks to configure global integrations | **Yes** | Updates `~/.ignis-broker/servers.json` & `onboarding.json`; asks to trust a repository-local broker config; offers project setup when pending |
+| **`/ignis-onboarding`** | First interactive session (onboarding neither `completed` nor `skipped`) or user asks to configure global integrations | **Yes** | Updates `~/.ignis-broker/servers.json` & `onboarding.json`; asks to trust a repository-local broker config; offers project setup when pending. The Ignis Workers panel has the same setup (Start setup, Settings tab) |
 | **`/ignis-project-setup`** | `SessionStart` shows `[ignis-swarm][Project Setup]`, or user asks to set up or reconfigure the project brief, tracker or backlog | **Yes** | Writes `.agents/rules/ignis-project.md` (shared) or `.ignis-swarm/project-brief.md` (local), plus `.ignis-swarm/project.json` (fingerprint, trackers, backlog) |
 | **`/ignis-plan`** | User invokes `/plan` or asks to plan an epic/feature/slice | **Yes** *(runs Phase 0 rules without native `/plan` UI)* | Mode-native approved plan, optional plan-review verdict, `.ignis-swarm/active/` created by `prepare`, and payload-only launch instructions |
 | **`/ignis-swarm`** | User invokes native `/swarm` | **No** *(use native `/swarm` instead)* | Wave orchestration, `@verifier` gates, Phase 3 (`@doc-auditor` + brief refresh) & Phase 4–5 closure |
@@ -94,13 +94,30 @@ Manages opt-in update alerts (`onboarding.json` `updateAlerts.enabled`), ephemer
 | `skip <version>` | Permanently skips a specific stable semver (`X.Y.Z`) and clears any active snooze (50-entry FIFO cap). |
 | `enable` | Sets `updateAlerts.enabled: true` in `onboarding.json` and clears any active snooze. |
 | `disable` | Sets `updateAlerts.enabled: false` in `onboarding.json` (succeeds even if `update-state.json` is corrupt; refused with `not saved:` while a stored review chain is damaged). |
-| `install` | Refuses local dev checkouts/symlinks, detects Antigravity Marketplace installs via `agy plugin list --json` (`ignis-swarm@<source>` for validated safe slugs, GitHub fallback), stops the local `ignis-broker` daemon, runs `agy plugin install` from `os.tmpdir()`, verifies `plugin.json`, and updates state. Guarded by `PreToolUse` (`force_ask`). |
+| `install` | Refuses local dev checkouts/symlinks, detects Antigravity Marketplace installs via `agy plugin list --json` (`ignis-swarm@<source>` for validated safe slugs, GitHub fallback), stops the local `ignis-broker` daemon, runs `agy plugin install` from `os.tmpdir()`, verifies `plugin.json`, and updates state. It reports `unchanged`, with the reason, when the version stayed the same, and exits 1 when a newer version is known and was not installed. Guarded by `PreToolUse` (`force_ask`). |
 
 Every command accepts `--json` and `--help`. See [[Getting Started and Onboarding|Getting-Started-and-Onboarding]] and [ADR-019](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-019-opt-in-plugin-update-alerts.md).
 
 ---
 
-## 6. Standalone Playbook Examples
+## 6. Workers CLI (`scripts/ignis-workers.mjs`)
+
+Optional plugin workers run on your own provider key: `deepseek`, `openrouter`, `opencode`, `commandcode` or `anthropic` (OpenRouter, OpenCode and Anthropic are not tested with a real account). Run `node "<plugin-root>/scripts/ignis-workers.mjs" <command>`.
+
+| Command | What it does |
+| :--- | :--- |
+| `key set <provider>` | Asks for the key, without showing it. Only in a terminal of your own. |
+| `key status [<provider>] [--check]` / `key remove <provider>` | Says whether a key is set, or removes it from `~/.ignis-broker/.env`. |
+| `models [--provider <provider>]` | Lists the models with their effort levels and prices. |
+| `spawn --id <id> --task <text> [--provider <p>] [--model <m>] [--effort <level>]` | Starts a worker. Workers must be turned on first. |
+| `status`, `send`, `cancel`, `diff`, `stop` | Follow, message and end workers. |
+| `gateway` | A standalone gateway, for DeepSeek only. |
+
+`--help` prints every option. See [[Resilient MCP Broker|Resilient-MCP-Broker]] and [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).
+
+---
+
+## 7. Standalone Playbook Examples
 
 ### Standalone Bug Fix (`/ignis-bug-fix`)
 

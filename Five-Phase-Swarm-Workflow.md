@@ -1,6 +1,6 @@
 # Five-Phase Swarm Workflow
 
-`ignis-swarm` structures complex feature delivery into **5 deterministic phases** so parallel agents never collide on files, drift on interfaces, or degrade as context grows.
+`ignis-swarm` v2.0.0 structures complex feature delivery into **5 deterministic phases** so parallel agents never collide on files, drift on interfaces, or degrade as context grows.
 
 ```mermaid
 flowchart TD
@@ -41,7 +41,7 @@ Run on a **High-Reasoning Planning** model tier before any execution. The full a
    - **Freeze interface contracts** when 2+ modules/workers interact, and schedule a **Wave 0** task to land shared contracts/deletions first.
    - **For `/swarm` only:** decompose into non-colliding waves of nuclear tasks (1–3 files, exclusive file ownership, model tier per task) with BDD criteria and audit flags. `Solo`, `/boost` and `/teamwork` get their own mode-native shapes and never worker briefs.
 
-4. **Optional one-pass plan review:** write the draft plan to a file in a scratch folder outside `.ignis-swarm/` and run `node "<plugin-root>/scripts/run-plan-review.mjs" --plan <draft-plan.md> --backend auto --json` (`--stdin` is still accepted; the file avoids shell quoting problems). The same folder and file feed `prepare` in the next step. `planReview.strategy` decides what runs: `disabled` records `SKIPPED`, `native_subagent` runs one fresh-context native reviewer (`modelHint: "inherit"`, never `pro`; among Gemini models only Neon or Carbon), and `chain` (or legacy `headless_always`) walks the configured `fallbackChain` across `claude`, `codex`, and `agy`. The reviewer checks internal consistency, contract ambiguity, wave collisions, edge cases and security, YAGNI, and BDD testability, and ends with `Status: PASS` or `Status: ISSUES`. If `onboarding.json` cannot be read, the review is skipped and the result says why; a damaged `planReview` chain returns `blocked`. Valid fixes go into a short **Plan Review Delta**; the verdict (`PASS`, `ISSUES` or `SKIPPED`) is stored in the manifest as `planReviewVerdict`. The review is skipped for Investigate and the Solo fast path.
+4. **Optional one-pass plan review:** write the draft plan to a file in a scratch folder outside `.ignis-swarm/` and run `node "<plugin-root>/scripts/run-plan-review.mjs" --plan <draft-plan.md> --backend auto --json` (`--stdin` is still accepted; the file avoids shell quoting problems). The same folder and file feed `prepare` in the next step. `planReview.strategy` decides what runs: `disabled` records `SKIPPED`, `native_subagent` runs one fresh-context native reviewer (`modelHint: "inherit"`, never `pro`; among Gemini models only Neon or Carbon), and `chain` (or legacy `headless_always`) walks the configured `fallbackChain` across `claude`, `codex`, `agy` and worker providers. The reviewer checks internal consistency, contract ambiguity, wave collisions, edge cases and security, YAGNI, and BDD testability, and ends with `Status: PASS` or `Status: ISSUES`. If `onboarding.json` cannot be read, the review is skipped and the result says why; a damaged `planReview` chain returns `blocked`. Valid fixes go into a short **Plan Review Delta**; the verdict (`PASS`, `ISSUES` or `SKIPPED`) is stored in the manifest as `planReviewVerdict`. The review is skipped for Investigate and the Solo fast path.
 
 5. **Post-approval `prepare` and the mandatory 2-step handoff:**
    Only after explicit user approval, run:
@@ -65,7 +65,7 @@ Run on a **High-Reasoning Planning** model tier before any execution. The full a
 The **`/swarm` Coordinator** does **not** write production code itself — it dispatches waves, enforces contracts, tracks state, manages compaction checkpoints, writes any backlog items from the main checkout, and judges verification reports.
 
 At the start of Phase 1, the Coordinator:
-- Opens the **Unified Swarm & Reviewer Mission Control** side panel by calling `worker_board` unconditionally alongside native `open_board` (even when DeepSeek workers are disabled or `DEEPSEEK_API_KEY` is unset), giving live visibility into native `/swarm` workers (read-only), DeepSeek ACP workers (full control), and Level 2 external/chain reviewers (live streaming + cooperative cancel) with strict DeepSeek-only `Est. USD` cost accounting ([ADR-025](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-025-unified-swarm-and-reviewer-board.md)).
+- Opens the **Ignis Workers panel** by calling `worker_board` unconditionally alongside native `open_board` (even when plugin workers are off or no provider key is set). It shows native `/swarm` workers (read-only), plugin workers on your own provider key, and Level 2 external/chain reviewers (live output and cancel). Its Swarm tab has a board, the members and a graph with a replay; its Settings tab changes the setup ([ADR-063](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-063-swarm-tab-and-feed.md)). `Est. USD` appears only for plugin workers and worker provider review steps.
 - Runs `ignis-project.mjs status --json --cwd "<main-checkout>"`:
   - If the brief is `shared`, exists, and is untracked, it warns that workers and blind reviews will not see the brief until it is committed and offers to commit it (without blocking).
   - If the brief is `local`, workers cannot read `.ignis-swarm/project-brief.md` because linked worktrees do not inherit `.ignis-swarm/`; the Coordinator copies the brief facts each task needs into that worker's brief.
@@ -90,10 +90,21 @@ Every coding or mechanical worker brief posted to the `/swarm` board must contai
 
 ### Capability-Tier Model Routing
 
+Every native `/swarm` worker needs an explicit `model`; a worker without one is refused ([ADR-043](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-043-swarm-worker-explicit-model.md)). The defaults are below. Name another model on a coding worker and it is used. Run `agy models` first: an account without Helium runs coding and mechanical work on `gemini-4-neon-medium`.
+
+| Worker | Default `model` |
+| :--- | :--- |
+| Coding | `gemini-helium-medium` |
+| Mechanical | `gemini-helium-low` |
+| `@verifier`, `@doc-auditor` | `gemini-4-neon-medium`, or another family |
+| Escalation specialist | `gemini-4-neon-high`, or another family |
+
+Start a verifier name with `verifier-` and a coding worker name with `worker-`: the gate reads the name.
+
 | Role | Capability Tier | Notes |
 | :--- | :--- | :--- |
-| `/plan` (Phase 0) | High-Reasoning Planning (`pro`) | Single high-leverage pass to freeze contracts and enforce YAGNI |
-| `/swarm` Coordinator | High-Reasoning Coordination | Wave orchestration, conflict resolution, escalation |
+| `/plan` (Phase 0) | High-Reasoning Planning (highest effort) | Single high-leverage pass to freeze contracts and enforce YAGNI |
+| `/swarm` Coordinator | Balanced (`medium` effort) with pre-baked briefs, High-Reasoning when planning on the fly | Wave orchestration, conflict resolution, escalation |
 | Coding Workers *(default)* | Standard Coding Tier | All domain logic, BDD/TDD tests, error handling, refactors, concurrency, security |
 | Mechanical Workers *(strict allowlist)* | Lightweight / Mechanical Tier | **Only** zero-logic tasks: caller/import listing, mechanical renames specified in plan, pure DTO/fixture scaffolding, `INDEX.md` formatting, repetitive test runs |
 | Per-Task `@verifier` & `@doc-auditor` | Balanced Verification Tier | Fast, clean-context verification and ADR/BDR drafting |
@@ -101,7 +112,7 @@ Every coding or mechanical worker brief posted to the `/swarm` board must contai
 
 ### Escalation Rules
 - **Mechanical worker gets logic `ISSUES` from `@verifier`:** Immediately re-run the task on the **Standard Coding Tier**.
-- **Coding worker fails the same verification gate 2x:** Stop patching and trigger **`attack-the-premise`** — write down the shared assumption, inspect at Coordinator tier, and fix the plan/contract before attempt #3.
+- **Coding worker fails the same verification gate 2x:** Stop patching and trigger **`attack-the-premise`** — write down the shared assumption, give only the failure evidence to a fresh-context high-reasoning specialist (read-only, never a fork of the Coordinator), and fix the plan/contract before attempt #3.
 
 ---
 
@@ -127,7 +138,7 @@ Keeping Coordinator context lean preserves attention and prevents drift across l
 ## Phase 3, Phase 4 & Phase 5
 
 - **Phase 3 (`@doc-auditor` + Brief Refresh):** `@doc-auditor` writes 1 file per flagged `[ADR]`/`[BDR]`, updates `INDEX.md` (enforced by `stop-gate.mjs`), and mirrors/comments in your project's opt-in trackers if enabled. `@doc-auditor` cannot run commands: the Coordinator puts `trackers` and `trackerSource` in its brief, and posts the entries with `mcpServer: null` itself. After the ADR/BDR files are written — and **before** Phase 4 — the Coordinator refreshes the project brief (closure step 2): it runs `ignis-project.mjs status --json --cwd "<main-checkout>"` and skips when the command fails, `brief` is null, `brief.location` is null, or `brief.exists` is false; if the slice changed what the brief states, it edits a copy of the file at `brief.path` and saves it with `write-brief` (committing a shared brief with the slice); otherwise, if `stale` counts any change, it runs `mark-fresh`. See [[TDD-BDD-and-Audit-Documentation]].
-- **Phase 4 (3-Lens Final Audit):** Runs both `@blind-edge-hunter` (`scripts/run-blind-review.mjs`, diff-only) and `@acceptance-auditor` (`scripts/run-acceptance-review.mjs`, full plan + project trackers + ADR/BDR access + working-tree immutability check) through the user's configured `reviewRouting.fallbackChain` (`--execution-context swarm` inside `/swarm`; among Gemini models only Neon or Carbon). See [[Blind-Review-and-Final-Audit]].
+- **Phase 4 (3-Lens Final Audit):** Runs both `@blind-edge-hunter` (`scripts/run-blind-review.mjs`, diff-only) and `@acceptance-auditor` (`scripts/run-acceptance-review.mjs`, full plan + project trackers + ADR/BDR access + working-tree immutability check) through the user's configured `reviewRouting.fallbackChain` (`--execution-context swarm` inside `/swarm`; among Gemini models only Neon or Carbon). Steps on a worker provider run inside the runner, also in `/swarm`. For a `claude` acceptance step, pass `--checks <file>` so that the reviewer can run your tests. See [[Blind-Review-and-Final-Audit]].
 - **Phase 5 (Closure):** Fixes proven `HIGH`/`MEDIUM` findings and re-verifies; sends worker follow-ups (`--source swarm`) and unfixed Phase 4 findings once (`--source review`) to the backlog — **written by the Coordinator only from the main checkout** (workers report follow-ups on the board, because a worktree's `.ignis-swarm/` is deleted with it; external tracker items require one batch confirmation naming tracker kind and `ref`, falling back to local on error); archives `.ignis-swarm/active/` from the main checkout; presents a concise Audit Summary (waves, issues, ADRs/BDRs, observed coverage, verdict); tells you to run `/compact` manually through the slash menu; and emits a pre-filled `Preserve: ...` payload for the closed slice.
 
 **Four-step closure in every mode:** `Solo`, `/boost` and `/teamwork` end with the same four-step closure in their launch payload, in order ([ADR-017](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-017-project-brief-in-native-rules.md)):

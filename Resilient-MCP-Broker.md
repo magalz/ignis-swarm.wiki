@@ -1,6 +1,6 @@
 # Resilient MCP Broker (`ignis-swarm_broker`)
 
-The bundled **`ignis-broker`** (`scripts/ignis-broker.mjs`, v1.5.0) is a zero-dependency Node.js ESM MCP broker daemon that keeps context overhead minimal and prevents mid-session MCP server crashes or disconnects from breaking long `/swarm` workflows.
+The bundled **`ignis-broker`** (`scripts/ignis-broker.mjs`, v2.0.0) is a zero-dependency Node.js ESM MCP broker daemon that keeps context overhead minimal and prevents mid-session MCP server crashes or disconnects from breaking long `/swarm` workflows.
 
 ---
 
@@ -22,6 +22,7 @@ Key design properties (see [ADR-001](https://github.com/magalz/ignis-swarm/blob/
 - **Concurrent cold-start deduplication:** parallel calls to an idle backend share one in-flight connection, and live config edits invalidate pools through `configDigest`.
 - **Windows `.cmd`/`.bat` support:** npm/Node `.cmd` shims are unwrapped to `process.execPath` with `shell: false`; other `.cmd`/`.bat` calls reject CR, LF, NUL and double quotes.
 - **Process-tree cleanup:** orphaned backend trees are reaped on eviction or daemon shutdown.
+- **Also hosts the plugin workers:** the same daemon runs the worker pool, its local gateway and the settings of the panel (section 6).
 - **Safe stop and replace:** the daemon is started with `--data-dir <dir>`. `stop` and a version replacement first ask the daemon to shut down, and hard-kill it only if its command line shows the same data dir, so a reused pid of another daemon is never killed. A daemon started by an older version has no `--data-dir`: if it ignores the shutdown request, stop it by hand once.
 
 ---
@@ -43,9 +44,9 @@ Instead of injecting dozens of external MCP tool schemas into every turn, `ignis
 
 ### Path B: Cross-Platform CLI (`scripts/ignis-broker.mjs`)
 
-Useful for shell-only subagents, troubleshooting and administration. **15 commands**: `trust`, `list`, `describe`, `call`, `status`, `restart`, `stop`, `daemon`, `mcp-bridge`, `import-mcp`, `discover-mcp`, `register-mcp`, `add-http-mcp`, `unregister-mcp`, `onboarding`. `ignis-broker --version` prints `ignis-broker 1.5.0`. `daemon` and `mcp-bridge` are internal entrypoints that the plugin starts for you.
+Useful for shell-only subagents, troubleshooting and administration. **15 commands**: `trust`, `list`, `describe`, `call`, `status`, `restart`, `stop`, `daemon`, `mcp-bridge`, `import-mcp`, `discover-mcp`, `register-mcp`, `add-http-mcp`, `unregister-mcp`, `onboarding`. `ignis-broker --version` prints `ignis-broker 2.0.0`. `daemon` and `mcp-bridge` are internal entrypoints that the plugin starts for you.
 
-In the examples below `<broker>` stands for `node <plugin-root>/scripts/ignis-broker.mjs`, and every command was run against a throwaway home (`IGNIS_BROKER_HOME`, `IGNIS_BROKER_DATA`, `HOME` and `USERPROFILE` pointing at fresh temp folders).
+In the examples below `<broker>` stands for `node <plugin-root>/scripts/ignis-broker.mjs`.
 
 ```bash
 # Runtime
@@ -55,7 +56,7 @@ In the examples below `<broker>` stands for `node <plugin-root>/scripts/ignis-br
 <broker> describe <server> <tool>   # full input schema
 <broker> call <server> <tool> --args '{"text":"hi"}'
 echo '{"text":"hi"}' | <broker> call <server> <tool> --stdin
-<broker> restart <server>           # restarts MCP servers the broker holds; prints: evicted N pooled backend(s).
+<broker> restart [<server>]         # restarts MCP servers the broker holds; prints: evicted N pooled backend(s).
 <broker> stop                       # ends the broker process; prints: ignis-broker daemon stopped.
 
 # Discovery and registration (your ~/.gemini/config/mcp_config.json is never modified)
@@ -68,8 +69,8 @@ echo '{"text":"hi"}' | <broker> call <server> <tool> --stdin
 <broker> unregister-mcp <name>
 ```
 
-Notes on the commands (exit codes were checked: a failing command exits `1` with an `error:` line, for example `register-mcp` with no flags, an unknown command, or `list <server>` when the backend cannot start):
-- **`restart` and `stop` differ.** `restart` stops the pooled MCP servers the broker holds, busy ones at once; the daemon stays up and the next use starts them again. `stop` ends the broker process and fails, naming its pid, if it survives; the next use starts it again. The daemon also exits after `idleTimeoutSecs` without traffic.
+Notes on the commands (a failing command exits `1` with an `error:` line, for example `register-mcp` with no flags, an unknown command, or `list <server>` when the backend cannot start):
+- **`restart` and `stop` differ.** `restart` stops the pooled MCP servers the broker holds, busy ones at once; the daemon stays up and the next use starts them again. It does not touch plugin workers. `stop` ends the broker process and fails, naming its pid, if it survives; the next use starts it again. A stop also ends the plugin workers and their gateway: the broker forgets them, and their worktrees stay on disk. The daemon also exits after `idleTimeoutSecs` without traffic, but not while a worker is starting, working or waiting for a message.
 - **`import-mcp` merges.** It reads the `mcpServers` object of an Antigravity MCP config and writes each server into `servers.json`. Servers already in `servers.json` that the source does not mention are kept; a server with the same name is replaced by the imported entry (imported servers start with `perWorkspace: false`, so run `register-mcp --per-workspace` afterwards, or register instead of importing). The broker's own entry is skipped. `--dry-run` prints the result with every `env` and header value as `***REDACTED***`.
 - **`register-mcp`** takes `--all` or `--servers a,b`, plus `--per-workspace a,b` (pool one backend per workspace) and `--cli-fallback name=command` (stored as `cliFallback` on that server's entry). Only the value `memtrace` has an effect: when every backend for that server fails with a startup, transport, config or timeout error, the broker runs the local `memtrace` CLI (override with `IGNIS_MEMTRACE_CMD`) for the `find`, `callers`, `callees` and `impact` tools (aliases such as `find_symbol` and `get_impact` map to them) and returns that output, recorded as a `cli_fallback` event. Other tools get the original error. Same-named servers are replaced, so re-registering resets `--per-workspace` and `--cli-fallback`: pass them again.
 - **`add-http-mcp ... --auth-env VAR`** only writes a `${VAR}` header reference and stores no value. Put the token in `~/.ignis-broker/.env` or the environment. `--header-name` changes the header (default `Authorization`).
@@ -192,27 +193,67 @@ A `tools/call` over HTTP whose answer breaks off, or is not a JSON-RPC answer, e
 
 ## 6. Unified Swarm & Reviewer Mission Control (`ui://ignis-swarm/workers.html`)
 
-In addition to the 4 broker meta-tools, `ignis-swarm_broker` serves a single-file, zero-dependency SEP-1865 MCP App side panel at **`ui://ignis-swarm/workers.html`** backed by 7 user-facing worker tools (`worker_board`, `worker_spawn`, `worker_send`, `worker_cancel`, `worker_status`, `worker_apply_diff`, `worker_stop`) plus 2 app-only UI tools (`worker_ui_snapshot`, `worker_ui_action`). Full design: [ADR-020](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-020-deepseek-acp-workers-and-mcp-app-panel.md) and [ADR-025](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-025-unified-swarm-and-reviewer-board.md).
+In addition to the 4 broker meta-tools, `ignis-swarm_broker` serves a zero-dependency MCP App side panel at **`ui://ignis-swarm/workers.html`** (the **Ignis Workers** panel), with three tabs:
+
+- **Workers:** the list of native workers, plugin workers and reviewers, with their live events, swarm board and diff, and the controls of a worker.
+- **Swarm:** the same team in the style of Antigravity's swarm page. **Board** has the posts of everyone in order of time, with a search and filters. **Members** shows who works on what; open one to read its posts, send a note, cancel or stop. A native worker is read-only: a note to it goes to your chat, and the coordinator passes it on. **Graph** shows who wrote to whom and can play the posts back. The posts of plugin workers are kept only while the broker runs, the last 40 of each ([ADR-063](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-063-swarm-tab-and-feed.md)).
+- **Settings:** provider keys, workers, review steps, MCP servers and the small settings, plus the guided setup. See [[Getting Started and Onboarding|Getting-Started-and-Onboarding]] and [ADR-061](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-061-panel-settings-and-sealed-keys.md).
+
+The panel is backed by 7 worker tools (`worker_board`, `worker_spawn`, `worker_send`, `worker_cancel`, `worker_status`, `worker_apply_diff`, `worker_stop`) plus 3 app-only tools (`worker_ui_snapshot`, `worker_ui_action`, `worker_ui_settings`). `worker_cancel` ends a running turn and fails when none is running; `worker_stop` ends the worker, and with `removeWorktree: true` removes its worktree. Full design: [ADR-020](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-020-deepseek-acp-workers-and-mcp-app-panel.md) and [ADR-025](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-025-unified-swarm-and-reviewer-board.md).
 
 ### Three Unified Sources (`BoardAggregator`, `version: 1`)
 
 | Source | Prefix / ID | Controls | Cost Accounting |
 | :--- | :--- | :--- | :--- |
 | **Native `/swarm` workers** (`scripts/workers/native-swarm.mjs`) | `native:<swarmId>:<member>` | **Read-only** (roster, plan threads, board messages, tail `transcript.jsonl` tokens, cached `share`/`branch` worktree diffs) | `estimatedCostUsd: null` (never billed as USD) |
-| **DeepSeek ACP workers** (`scripts/workers/pool.mjs`) | `<workerId>` | **Full control** (`spawn`, `send`, `cancel`, `stop`, `apply_diff`, live ACP events, worktree diffs) | **Exclusive `DeepSeek Est. USD`** |
-| **Level 2 Reviewers** (`scripts/workers/review-runs.mjs`) | `reviewer:<runId>` | **Live streaming + Cooperative `cancel`** across `claude`, `codex`, and `agy` fallback chains | `estimatedCostUsd: null` (never billed as USD) |
+| **Plugin workers** (`scripts/workers/pool.mjs`) | `<workerId>` | **Full control** (`spawn`, `send`, `cancel`, `stop`, `apply_diff`, live ACP events, worktree diffs) | `Est. USD` when the model's price is known |
+| **Level 2 Reviewers** (`scripts/workers/review-runs.mjs`) | `reviewer:<runId>` | **Live streaming + Cooperative `cancel`** across `claude`, `codex`, `agy` and worker provider steps | `Est. USD` for provider steps only |
 
-- **Works even without DeepSeek:** calling `worker_board` (done automatically at `/swarm` Phase 1) opens the unified panel even when DeepSeek workers are disabled or `DEEPSEEK_API_KEY` is unset, surfacing native `/swarm` workers and Level 2 reviewers cleanly.
-- **Security boundaries:** strict `brainDir` `fs.realpathSync` containment for host swarm metadata/transcripts; `share`/`branch`-only git worktree validation with `fs.realpathSync.native` canonicalization; secret redaction across snapshots, diffs, and review streams; zero `innerHTML` and zero external URLs in `ui/workers-panel.html`; fixed metadata-only `ui/message` coordinator notifications.
+- **Works without plugin workers:** calling `worker_board` (done automatically at `/swarm` Phase 1) opens the panel even when workers are off or no provider key is set, showing native `/swarm` workers and Level 2 reviewers.
+- **Security boundaries:** strict `brainDir` `fs.realpathSync` containment for host swarm metadata/transcripts; `share`/`branch`-only git worktree validation with `fs.realpathSync.native` canonicalization; secret redaction across snapshots, diffs, and review streams; zero `innerHTML` and zero external URLs in the panel and its scripts; fixed `ui/message` coordinator notifications (a note from the Swarm tab also carries the text you typed).
 - **Failed actions are shown** ([ADR-037](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-037-failed-panel-actions-and-finished-verdicts.md)): a banner names the action and the worker. An action that gets no answer in time may still have run. Typed text is cleared only after a send that worked. A cancel that arrives after a review finished ends with a conflict and keeps the verdict; a narrow race remains.
 
-### DeepSeek ACP Workers (Opt-In)
+### Plugin Workers (Opt-In)
 
-- **Off until turned on:** turn workers on with `/ignis-onboarding` (Q7) and set `DEEPSEEK_API_KEY`. Without that a spawn is refused ([ADR-035](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-035-worker-settings-and-cost.md)).
-- **Saved settings are read at each spawn:** the saved `defaultModel` and `sandbox` apply when the spawn names none, and the saved `maxWorkers` always applies. A worker that waits for a message counts until `worker_stop`. A changed key in `~/.ignis-broker/.env` is used from the next spawn. A key in the environment of the daemon wins over that file, and changing it needs a daemon restart (`stop`).
-- **Models** ([ADR-032](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-032-deepseek-models-thinking-and-restored-reasoning.md)): `deepseek-flash` (default) and `deepseek-v4-pro`, each with 1,000,000 tokens of context and 384,000 of output. A spawn with another name is refused.
-- **Prices** are estimates from the published table of 2026-12-22, not a bill. `Est. USD` is added turn by turn, at twice the rate in DeepSeek's peak hours (01-04 and 06-10 UTC, Monday to Friday).
-- **Permissions** ([ADR-036](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-036-worker-reads-and-one-time-permissions.md)): outside `permissionMode: "full"`, a read, search or write that names a path outside the worker's workspace is refused, as are network requests, and a command is allowed only with the sandbox on. An approval covers one request. A refusal can end the turn; when there is no other answer, the result says what was refused, and the next `worker_send` continues.
+- **Off until turned on:** turn workers on in the Settings tab or with `/ignis-onboarding` (Q7), and save a key for the provider. Without that a spawn is refused ([ADR-035](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-035-worker-settings-and-cost.md)).
+- **Saved settings are read at each spawn:** the saved provider, model and `sandbox` apply when the spawn names none (the saved model only when the spawn names no other provider), and the saved effort goes with the saved model. The saved `maxWorkers` always applies, and a worker that waits for a message counts until `worker_stop`. A changed key in `~/.ignis-broker/.env` is used from the next spawn. A key in the environment of the daemon wins over that file, and changing it needs a daemon restart (`stop`).
+- **Choosing the model:** without `provider`, `deepseek-flash` and `deepseek-v4-pro` run on DeepSeek, and every other model on the provider saved in onboarding. No provider is searched for a model. `effort` must be one of the model's levels.
+- **Prices** are estimates from published token rates, not a bill. A worker's cost is the sum of its requests, including cache writes. A model without a known price shows `no estimate`, and an incomplete total reads `at least $...`. Only DeepSeek has a double rate in peak hours (01-04 and 06-10 UTC, Monday to Friday).
+- **Permissions** ([ADR-036](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-036-worker-reads-and-one-time-permissions.md), [ADR-059](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-059-no-command-leaves-the-sandbox.md)): outside `permissionMode: "full"`, a read, search or write that names a path outside the worker's workspace is refused, as are network requests; a command is allowed only with the sandbox on, and one that asks to leave the sandbox is refused. An approval covers one request. A refusal can end the turn; when there is no other answer, the result says what was refused, and the next `worker_send` continues.
+- **Windows:** the shell commands of a sandboxed worker cannot write in the worktree; its file edit tools can. The worker is told so in its first message.
 - **What the checks do not cover:** they see only the permission requests that `agy` sends. It sends none for your temp folder, and in tests with `agy` 1.6.2 on Windows none for reads inside the workspace. Search patterns are not inspected, and what an approved command does is not confined. `permissionMode: "full"` approves everything, and is rejected with `isolation: "shared"`. Keep `sandbox: true` and `isolation: "worktree"`.
-- **Redaction limits:** worker events and answers mask the DeepSeek keys used since the broker started and the gateway token, not other values of `.env`. A secret split by the end of a turn can still show its last part.
+- **Redaction limits:** worker events, answers and posts mask the provider keys used since the broker started and the gateway tokens, not other values of `.env`. A secret split by the end of a turn can still show its last part.
+
+### Providers and Gateway
+
+Workers run unmodified `agy acp` against a gateway on `127.0.0.1`, with their own random token; your provider key stays in the broker. A review step on a provider has its own gateway in the runner. Claude models (on Command Code and Anthropic) use Anthropic's message format, which the gateway translates. See [ADR-058](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-058-worker-providers-behind-one-contract.md) and [ADR-060](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-060-claude-format-and-reviewers-on-the-users-keys.md).
+
+| Provider | What you need | Tested with a real account |
+| :--- | :--- | :--- |
+| DeepSeek (`deepseek`) | A key and balance. Models: `deepseek-flash` (default) and `deepseek-v4-pro` | Yes |
+| Command Code (`commandcode`) | A key and a plan with API access; a model above your plan is refused | Yes |
+| OpenRouter (`openrouter`) | A key and credit. Only models that can use tools are listed | No |
+| OpenCode (`opencode`) | A key and balance. Only models that can use tools are listed; its free models are not offered | No |
+| Anthropic (`anthropic`) | A key and credit. Models show `no estimate` | No |
+
+### CLI `scripts/ignis-workers.mjs`
+
+Run it from any terminal as `node "<plugin-root>/scripts/ignis-workers.mjs" <command>`; `--help` prints the usage.
+
+```text
+gateway [--port 0] [--dry-run] [--json]      # DeepSeek only
+status  [--id <id>] [--diff] [--json]
+spawn   --id <id> --task <text> [--provider <provider>] [--model <model>] [--effort <level>] [--cwd <dir>] [--isolation worktree|shared] [--permission-mode accept-edits|sandbox|full] [--no-sandbox] [--wait] [--json]
+send    --id <id> --message <text> [--wait] [--json]
+cancel  --id <id> [--json]
+diff    --id <id> [--mode diff|check|apply] [--json]
+stop    --id <id> [--remove-worktree] [--json]
+key     set <provider>
+key     status [<provider>] [--check] [--json]
+key     remove <provider>
+models  [--provider <provider>] [--json]
+```
+
+`key set` asks for the key and works only in a terminal of your own. The check of a key for OpenCode and Command Code sends one very small chat request, which the provider may bill.
+
 - Full list of limits: [SECURITY.md](https://github.com/magalz/ignis-swarm/blob/main/SECURITY.md).

@@ -1,6 +1,6 @@
 # Architecture, Troubleshooting and FAQ
 
-This page describes `ignis-swarm` v1.5.0 (Node 22 or newer).
+This page describes `ignis-swarm` v2.0.0 (Node 22 or newer).
 
 ---
 
@@ -62,8 +62,34 @@ All foundational decisions live in [`docs/adr/INDEX.md`](https://github.com/maga
 | **ADR-035** | Worker Settings and Cost | [ADR-035](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-035-worker-settings-and-cost.md) |
 | **ADR-036** | What a DeepSeek Worker May Read, and Permissions That Cover One Request | [ADR-036](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-036-worker-reads-and-one-time-permissions.md) |
 | **ADR-037** | Failed Panel Actions and Finished Review Verdicts | [ADR-037](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-037-failed-panel-actions-and-finished-verdicts.md) |
+| **ADR-038** | The Claude Acceptance Reviewer Has No Shell and Gets Its Tools From a Server Made for One Review | [ADR-038](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-038-claude-reviewer-without-shell.md) |
+| **ADR-039** | Programs Are Looked Up in PATH, Not in the Working Folder | [ADR-039](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-039-programs-only-from-path.md) |
+| **ADR-040** | Submodule Changes Are Always Shown to Reviewers | [ADR-040](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-040-submodule-changes-always-shown.md) |
+| **ADR-041** | JSON Messages End at a Newline Only | [ADR-041](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-041-json-messages-end-at-newline.md) |
+| **ADR-042** | Each Kind of Swarm Worker Has a Default Model | [ADR-042](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-042-worker-models-by-kind.md) |
+| **ADR-043** | A Swarm Worker Needs an Explicit Model | [ADR-043](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-043-swarm-worker-explicit-model.md) |
+| **ADR-044** | The End of a DeepSeek Worker Is Reported as It Is | [ADR-044](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-044-worker-ends-reported-as-they-are.md) |
+| **ADR-045** | On Windows a Child Is Ended Only While It Still Runs | [ADR-045](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-045-end-children-only-while-they-run.md) |
+| **ADR-046** | Git Is Asked Once for Facts That Are Needed Together | [ADR-046](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-046-git-facts-asked-once.md) |
+| **ADR-047** | The Stop Gate Lets the Turn End When Git Is Late | [ADR-047](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-047-late-git-lets-the-turn-end.md) |
+| **ADR-048** | Cancelling a Review Sends No Signal | [ADR-048](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-048-cancel-sends-no-signal.md) |
+| **ADR-049** | A Stop Wins Over the Start of a Worker | [ADR-049](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-049-stop-wins-over-the-start-of-a-worker.md) |
+| **ADR-050** | A Change Cannot Keep Its Own Lines Out of the Review | [ADR-050](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-050-newly-marked-files-are-shown-to-reviewers.md) |
+| **ADR-051** | The Command Guard Reads Options After an Argument in Parentheses | [ADR-051](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-051-parentheses-are-an-argument-of-git.md) |
+| **ADR-052** | A Worker Session Is Marked by Its Environment | [ADR-052](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-052-a-worker-session-is-marked-by-its-environment.md) |
+| **ADR-053** | A Continued Deletion Passes Only With Relative Targets | [ADR-053](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-053-a-continued-deletion-passes-only-with-relative-targets.md) |
+| **ADR-054** | Redirections Get a Second Reading | [ADR-054](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-054-redirections-get-a-second-reading.md) |
+| **ADR-055** | A Tool Call Is Repeated Only When It Surely Did Not Run | [ADR-055](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-055-a-tool-call-is-repeated-only-when-it-surely-did-not-run.md) |
+| **ADR-056** | The Full Suite Runs Eight Files at a Time | [ADR-056](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-056-the-full-suite-runs-eight-files-at-a-time.md) |
+| **ADR-057** | On macOS the Input of a Synchronous Child Reaches It as a File | [ADR-057](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-057-on-macos-input-reaches-a-child-as-a-file.md) |
+| **ADR-058** | Worker Providers Behind One Contract, One Route per Worker, and a Cost That Can Be Unknown | [ADR-058](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-058-worker-providers-behind-one-contract.md) |
+| **ADR-059** | No Command of a Worker or a Reviewer Leaves the Sandbox | [ADR-059](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-059-no-command-leaves-the-sandbox.md) |
+| **ADR-060** | Claude's Message Format in the Gateway, and Reviewers on the User's Own Keys | [ADR-060](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-060-claude-format-and-reviewers-on-the-users-keys.md) |
+| **ADR-061** | The Panel Changes Settings, and Receives Keys Only Sealed | [ADR-061](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-061-panel-settings-and-sealed-keys.md) |
+| **ADR-062** | A Codex Review Step May Have an Effort | [ADR-062](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-062-codex-effort.md) |
+| **ADR-063** | A Swarm Tab with the Posts of Every Worker | [ADR-063](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-063-swarm-tab-and-feed.md) |
 
-ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004, ADR-019 extends ADR-004 and updates the wizard numbering in ADR-018, ADR-020 extends ADR-001, ADR-003, ADR-004, and ADR-009, ADR-021 refines ADR-005, ADR-006, ADR-008, ADR-011, and ADR-014, ADR-022 refines ADR-013 and ADR-015, ADR-023 refines ADR-014 and ADR-021, ADR-024 refines ADR-007, ADR-025 extends ADR-020 and ADR-021, ADR-026 refines ADR-021, ADR-027 refines ADR-005, ADR-006, ADR-019, and ADR-023, ADR-028 refines ADR-008, ADR-029 refines ADR-021 and extends ADR-008, ADR-030 refines ADR-005, ADR-012, and ADR-021, ADR-031 refines ADR-007, ADR-014, and ADR-017, ADR-032 refines ADR-020, ADR-033 refines ADR-002, ADR-034 refines ADR-001, ADR-035 refines ADR-020 and ADR-023, ADR-036 refines ADR-020, and ADR-037 refines ADR-020 and ADR-025; the later ADR wins where they differ.
+ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004, ADR-019 extends ADR-004 and updates the wizard numbering in ADR-018, ADR-020 extends ADR-001, ADR-003, ADR-004, and ADR-009, ADR-021 refines ADR-005, ADR-006, ADR-008, ADR-011, and ADR-014, ADR-022 refines ADR-013 and ADR-015, ADR-023 refines ADR-014 and ADR-021, ADR-024 refines ADR-007, ADR-025 extends ADR-020 and ADR-021, ADR-026 refines ADR-021, ADR-027 refines ADR-005, ADR-006, ADR-019, and ADR-023, ADR-028 refines ADR-008, ADR-029 refines ADR-021 and extends ADR-008, ADR-030 refines ADR-005, ADR-012, and ADR-021, ADR-031 refines ADR-007, ADR-014, and ADR-017, ADR-032 refines ADR-020, ADR-033 refines ADR-002, ADR-034 refines ADR-001, ADR-035 refines ADR-020 and ADR-023, ADR-036 refines ADR-020, ADR-037 refines ADR-020 and ADR-025, ADR-038 refines ADR-005, ADR-021 and ADR-030, ADR-039 refines ADR-038, ADR-040 refines ADR-005, ADR-020 and ADR-021, ADR-041 refines ADR-001, ADR-020 and ADR-038, ADR-042 refines ADR-026, ADR-043 refines ADR-006 and ADR-026, ADR-044 refines ADR-020, ADR-045 refines ADR-003 and ADR-020, ADR-047 refines ADR-006 and ADR-012, ADR-048 refines ADR-025, ADR-049 refines ADR-020 and ADR-044, ADR-050 refines ADR-005, ADR-040 and ADR-047, ADR-051 refines ADR-006, ADR-052 refines ADR-020, ADR-053 refines ADR-006, ADR-054 refines ADR-006, ADR-055 refines ADR-002 and ADR-033, ADR-058 refines ADR-020, ADR-025, ADR-032 and ADR-035, ADR-059 refines ADR-030 and ADR-036, ADR-060 refines ADR-020, ADR-021, ADR-025, ADR-030, ADR-035 and ADR-058, ADR-061 refines ADR-020 and ADR-025, ADR-062 refines ADR-005, ADR-011, ADR-021 and ADR-061, and ADR-063 refines ADR-025 and ADR-061; the later ADR wins where they differ.
 
 ---
 
@@ -76,6 +102,7 @@ ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004
   node <plugin-root>/scripts/ignis-broker.mjs stop
   node <plugin-root>/scripts/ignis-broker.mjs status
   ```
+  `stop` also ends running plugin workers; their worktrees stay on disk. To restart only the MCP servers, use `restart`.
 
 ### Windows `ENOENT` when calling a `stdio` MCP server (e.g., npm-installed CLI)
 - **Cause:** The command isn't on `PATH` or wasn't resolvable via `PATHEXT`.
@@ -95,7 +122,7 @@ ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004
 - **After two blocks in one turn:** the gate has already blocked twice, so a third or later attempt runs the same checks but does not block again. It writes the remaining issues to stderr and lets the turn end, so a persistent issue is reported but not enforced. See [ADR-012](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-012-stop-gate-loop-breaker.md).
 
 ### `PreToolUse` blocked a git command
-- **Cause:** the `PreToolUse` command rules (`hooks/command-rules.mjs`) deny `--no-verify` (and `commit -n`), a `core.hooksPath` override, force pushes naming `main`/`master`, deleting them on a remote, `git reset --hard`, and root or home deletion. They ask for your confirmation (`force_ask`) on other force pushes, `git push --mirror`, `git clean -f`, `ignis-broker trust`, `ignis-update.mjs install`, and command lines too nested or large to analyse.
+- **Cause:** the `PreToolUse` command rules (`hooks/command-rules.mjs`) deny `--no-verify` (and `commit -n`), a `core.hooksPath` override, plain force pushes naming `main`/`master`, deleting them on a remote, `git reset --hard`, and root or home deletion. They ask for your confirmation (`force_ask`) on other force pushes (`--force-with-lease` to any branch, `main` included), `git push --mirror`, `git clean -f`, `ignis-broker trust`, `ignis-update.mjs install`, and command lines too nested or large to analyse.
 - **Fix:** Run the underlying hook or check instead of bypassing it, use a reversible operation (e.g., `git stash` / `git checkout -- <file>`), or rewrite history on a feature branch, where a force push asks instead of denying. The rules are a best-effort pattern scan, not a sandbox. Full list and limits: [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
 
 ### A save or `ignis-update disable` is refused with `not saved:`
@@ -106,9 +133,17 @@ ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004
 - **Cause:** an older client found a running daemon of a newer major version. The daemon is left running ([ADR-034](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-034-daemon-lock-and-newer-daemon.md)).
 - **Fix:** restart the session so it loads the installed plugin, or update `ignis-swarm`.
 
-### A DeepSeek worker spawn is refused
-- **Cause:** workers are off until you turn them on with `/ignis-onboarding` (Q7), the settings file cannot be loaded, `DEEPSEEK_API_KEY` is missing, the model name is not accepted, or the saved `maxWorkers` are already open.
-- **Fix:** follow the message. A worker that waits for a message counts until `worker_stop`. See [[Resilient MCP Broker|Resilient-MCP-Broker]].
+### A plugin worker spawn is refused
+- **Cause:** workers are off until you turn them on in the Settings tab or with `/ignis-onboarding` (Q7), the settings file cannot be loaded, the provider has no key, the model or effort is not accepted, or the saved `maxWorkers` are already open.
+- **Fix:** follow the message. A worker that waits for a message counts until `worker_stop`. `ignis-workers.mjs models --provider <provider>` lists the models and effort levels. See [[Resilient MCP Broker|Resilient-MCP-Broker]].
+
+### A worker's command is refused, or a sandboxed command cannot write
+- **Cause:** a command that asks to run outside the sandbox is refused ([ADR-059](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-059-no-command-leaves-the-sandbox.md)). On Windows, the shell commands of a sandboxed worker cannot write in the worktree; its file edit tools can. The same holds for an acceptance review by `agy`, so a check that writes in the repository fails there.
+- **Fix:** send a follow-up with `worker_send`, which continues after a refusal. For an acceptance review whose tests write files, use a `claude` step with `--checks <file>`.
+
+### A `swarm` `add` is refused for having no model
+- **Cause:** every `/swarm` worker except one named `monitor` needs an explicit `model` ([ADR-043](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-043-swarm-worker-explicit-model.md)). A name that marks a verifier or reviewer also refuses Helium, Hydrogen, `pro` and `flash`.
+- **Fix:** repeat the call with a model from the refusal. See [[Five-Phase Swarm Workflow|Five-Phase-Swarm-Workflow]].
 
 ### `ignis-update.mjs install` refused with `local_checkout` or `manual_required`
 - **Cause:** `local_checkout` triggers when the plugin root is a symlink, contains a `.git` directory/file, or lives outside `~/.gemini/config/plugins/` (so the installer never overwrites a local development clone). `manual_required` triggers when `agy` is not on `PATH`.
@@ -127,13 +162,14 @@ ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004
 - **Cause:** the handoff was not recorded, so the gate will not accept the reviewer. A resume with `--start-index` that skips an external CLI step is accepted only when the stored handoff has the same `HEAD` and chain, is at most 2 hours old, and points at that index ([ADR-029](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-029-resume-hybrid-review-chain.md)).
 - **Fix:** run the runner again with `--backend auto` and without `--start-index` or `--model`. After a new commit or a chain change, the chain starts again from the beginning.
 
-### Headless blind review (`claude` or `codex`) failed or hit quota
+### Headless blind review (`claude`, `codex` or a provider step) failed or hit quota
 - **Behavior:** the runner goes on to the next step of the chain. When every step fails, it returns `blocked: true` with a `reason` and the `attempts`. That is not an approval: report `BLOCKED`.
 - **Verify auth independently** (this sends a real one-word prompt and spends usage; it exits 0 even when it fails, so read the `ok` field):
   ```bash
   node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend claude
   node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend codex
   ```
+- **A step on a worker provider:** check the key with `node "<plugin-root>/scripts/ignis-workers.mjs" key status --check`, then run the smoke test with `--backend <provider> --model <id>` and, if the model has levels, `--effort <level>`.
 
 ### `[ignis-swarm][Project State Alert] git tracks files under .ignis-swarm/; project state is ignored.`
 - **Cause:** One or more files under `.ignis-swarm/` (in any letter case) are tracked by git. Because `.ignis-swarm/` holds machine-local tracker bindings and local briefs, `ignis-swarm` refuses to trust or write project state while it is tracked (so a cloned repository cannot redirect trackers or inject state).
@@ -146,8 +182,12 @@ ADR-017 refines ADR-010 and ADR-016, ADR-018 refines the tracker part of ADR-004
 - **Cause:** The JSON file failed to parse or validate (or a fingerprinted key file in `project.json` could not be read). The CLI never overwrites a broken `backlog.json`, and `SessionStart` never echoes file contents.
 - **Fix:** Inspect the file directly or run `node <plugin-root>/scripts/ignis-project.mjs status` to see the exact validation error, then fix the JSON or re-run `/ignis-project-setup`.
 
+### The panel says a change did not come from the panel
+- **Cause:** the page in the panel holds a token that the broker no longer accepts ([ADR-061](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-061-panel-settings-and-sealed-keys.md)).
+- **Fix:** close the panel and open it again.
+
 ### Want to re-run `/ignis-onboarding` from scratch
-- Run `/ignis-onboarding` directly in chat, or reset the state file via CLI:
+- Run `/ignis-onboarding` directly in chat, use **Run the setup again** in the Settings tab of the panel, or reset the state file via CLI:
   ```bash
   node <plugin-root>/scripts/ignis-broker.mjs onboarding --reset
   ```
@@ -183,5 +223,5 @@ No. The entire plugin (hooks, MCP broker, onboarding CLI, blind review runner, a
 **Q: How do I run the plugin's own test suite and strict validation?**  
 ```bash
 agy plugin validate --strict .
-node --test --test-timeout=180000 tests/*.test.mjs
+node --test --test-concurrency=8 --test-timeout=180000 tests/*.test.mjs
 ```

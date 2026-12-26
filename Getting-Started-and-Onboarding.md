@@ -1,6 +1,6 @@
 # Getting Started and Onboarding
 
-This guide covers installing `ignis-swarm` v1.5.0, completing the interactive `/ignis-onboarding` wizard, running `/ignis-project-setup` for a repository, the persisted `~/.ignis-broker/onboarding.json` state, and reconfiguring or resetting your setup later. The wizards are defined in [`skills/ignis-onboarding/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-onboarding/SKILL.md) and [`skills/ignis-project-setup/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-project-setup/SKILL.md); this page summarizes both.
+This guide covers installing `ignis-swarm` v2.0.0, completing the setup in the Ignis Workers panel or with the `/ignis-onboarding` wizard, running `/ignis-project-setup` for a repository, the persisted `~/.ignis-broker/onboarding.json` state, and reconfiguring or resetting your setup later. The wizards are defined in [`skills/ignis-onboarding/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-onboarding/SKILL.md) and [`skills/ignis-project-setup/SKILL.md`](https://github.com/magalz/ignis-swarm/blob/main/skills/ignis-project-setup/SKILL.md); this page summarizes both.
 
 ---
 
@@ -35,7 +35,7 @@ agy plugin install .
 agy plugin list
 ```
 
-You should see `ignis-swarm (enabled, 1.5.0)` with **11 skills, 4 agents, 1 rule, 5 hooks and 1 MCP server**. The four agents are `verifier`, `acceptance-auditor`, `doc-auditor` and `blind-edge-hunter`.
+You should see `ignis-swarm (enabled, 2.0.0)` with **11 skills, 4 agents, 1 rule, 5 hooks and 1 MCP server**. The four agents are `verifier`, `acceptance-auditor`, `doc-auditor` and `blind-edge-hunter`.
 
 ### Updating & Opt-In Update Alerts
 
@@ -61,6 +61,16 @@ Onboarding counts as done when `completed` is `true` **or** `skipped` is `true`.
 
 You can also invoke `/ignis-onboarding` at any time to reconfigure.
 
+The same setup is in the Ignis Workers panel. Both write the same files, so you can use either one.
+
+### Setup in the panel
+
+Ask the agent to open the Ignis Workers panel (it calls `worker_board`). Until the setup is done or skipped, the panel offers **Start setup**. It asks one question per screen: MCP servers, Memtrace, provider workers (with provider, key, model and effort), code review, plan review, `/boost` and `/teamwork`, update alerts, then a summary. Keys and MCP servers are saved at once; everything else is saved at the end.
+
+The **Settings** tab changes the same settings later, in these sections: **Provider keys** (add, replace, remove), **Workers** (on or off, provider, model, effort, how many at once, sandbox), **Code review** and **Plan review** (the steps), **MCP servers** (add them to the broker) and **More** (Memtrace, update alerts, `/boost` and `/teamwork`, the transcript size of the compaction notice). Changes are saved with **Save**; keys and MCP servers are saved at once.
+
+A key is typed in the panel or in a terminal of your own, never in the chat. The panel seals it before it leaves the page ([ADR-061](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-061-panel-settings-and-sealed-keys.md)). A key set in the environment is changed where it is set. The panel does not offer to trust a repository's broker config, does not set up a project and runs no smoke test.
+
 In the examples below, `<broker>` stands for `node <plugin-root>/scripts/ignis-broker.mjs`.
 
 ### Step 1: Environment Probe
@@ -72,11 +82,12 @@ In the examples below, `<broker>` stands for `node <plugin-root>/scripts/ignis-b
 This read-only probe reports (secrets redacted):
 - **Discovered MCP servers** from `~/.gemini/config/mcp_config.json`, with `alreadyManaged`, `disabled` and `suggestedPerWorkspace` flags. The broker's own entry is excluded.
 - **Local CLI availability** (`claude`, `codex`, `agy`, `memtrace`).
-- **Antigravity (`agy`) models** (`agy.claudeModels`, `agy.geminiNeonModels` and `agy.geminiCarbonModels`; refused reviewer models are left out). `agy.error` says why the list could not be read, and `agy.reviewNotice` says that the account lists no Gemini reviewer, so the review needs a Claude or Codex step.
-- **Codex models** from `~/.codex/models_cache.json` and `~/.codex/config.toml`, when Codex is installed.
+- **Antigravity (`agy`) models** (`agy.claudeModels`, `agy.geminiNeonModels` and `agy.geminiCarbonModels`; refused reviewer models are left out; `agy.geminiHeliumModels` for workers). `agy.error` says why the list could not be read, `agy.reviewNotice` says that the account lists no Gemini reviewer, so the review needs a Claude or Codex step, and `agy.workerNotice` says that it lists no Helium model for coding workers.
+- **Claude Code and Codex models**, read from the files those programs keep.
+- **Which worker providers have a key** (`workers.keys`).
 - **`localBrokerConfig`:** `null` when the repository has no `.agents/ignis-broker.json`; otherwise its path, whether it is trusted, and its redacted servers.
 
-The wizard then runs `onboarding --get` and shows any `warnings` about damaged stored settings. When `onboarding.json` cannot be loaded (invalid JSON, not an object, or an invalid value such as `tracker.kind`), the wizard shows the error and asks whether you correct the file yourself or run `onboarding --reset`, which discards every saved choice.
+The wizard then runs `onboarding --get` and shows any `warnings` about damaged stored settings. When `onboarding.json` cannot be loaded (invalid JSON, not an object, or an invalid value such as `tracker.kind`), the wizard shows the error and asks whether you correct the file yourself or run `onboarding --reset`, which discards every saved choice. The Settings tab of the panel shows the same error and the reset command.
 
 ### Trust step (only when a repository-local broker config is untrusted)
 
@@ -90,24 +101,24 @@ Editing the file afterwards voids the trust, and `${VAR}` references are never e
 
 ### Step 2: The Interactive Questions (Q1 to Q7, plus Q8–Q9)
 
-Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q7**, then **Q8 and Q9 only when Q3 or Q5 needs `agy` model selection, custom steps, or an external CLI**. There is no issue-tracker question here: tracker binding and registration (Linear, ItsAPlan, GitHub, GitLab) moved to `/ignis-project-setup` in v1.4.0.
+Every choice is presented neutrally, with no recommended or default option. Questions come in two batches: **Q1 to Q7**, then **Q8 and Q9 only when Q3 or Q5 needs `agy` model selection, custom steps (also on a worker provider), or an external CLI**. There is no issue-tracker question here: tracker binding and registration (Linear, ItsAPlan, GitHub, GitLab) moved to `/ignis-project-setup` in v1.4.0.
 
 | Question | Mode | What it configures |
 | :--- | :--- | :--- |
 | **Q1: MCP Broker** | Multi-select | Which discovered MCP servers `ignis-broker` manages (all, individual names, or none). Never edits your `mcp_config.json`. |
 | **Q2: Opt-In Memtrace** | Single-select | Enables the `SessionStart` Memtrace health check and, when a `memtrace` MCP server is configured, routes it through the broker. |
-| **Q3: Phase 4 Reviewer Fallback Chain** | Single-select | Ordered 1–5 step fallback chain (`reviewRouting.strategy: "chain"`, `fallbackChain`) for `run-blind-review.mjs` and `run-acceptance-review.mjs`: presets (`External CLI -> Internal Quota Claude -> Gemini Neon High`, `Internal Quota Claude -> Gemini Neon High`, `External CLI -> Gemini Neon High`, `Gemini Neon High only`) or a custom 1–5 step chain. Among Gemini models only Neon and Carbon may review; a Carbon choice comes with a cost notice. |
+| **Q3: Phase 4 Reviewer Fallback Chain** | Single-select | Ordered 1–5 step fallback chain (`reviewRouting.strategy: "chain"`, `fallbackChain`) for `run-blind-review.mjs` and `run-acceptance-review.mjs`: presets (`External CLI -> Internal Quota Claude -> Gemini Neon High`, `Internal Quota Claude -> Gemini Neon High`, `External CLI -> Gemini Neon High`, `Gemini Neon High only`) or a custom 1–5 step chain (`claude`, `codex`, `agy` or a worker provider). Among Gemini models only Neon and Carbon may review; a Carbon choice comes with a cost notice. |
 | **Q4: Antigravity Plan Tier** | Single-select | `executionModes.paidPlan`. **Yes** → `true`: `/plan` includes `/boost` and `/teamwork` whenever they fit. **No** → `false`: `/plan` keeps them in the tradeoff table marked "not available on your plan" and never recommends them. **Not sure / skip** → `null`: `/plan` tags them `(Paid plan)`, says the tier is not recorded, and offers to record it. |
 | **Q5: Phase 0 Plan Review** | Single-select | `planReview.strategy`: `disabled`, `native_subagent` (fresh-context Antigravity plan reviewer), or `chain` (reuse Phase 4 chain, pick a preset, or build a custom 1–5 step chain; default `effort: "medium"`). Among Gemini models only Neon and Carbon may review. |
 | **Q6: Opt-In Update Alerts** | Single-select | `updateAlerts.enabled`. **Yes** → `true`: `SessionStart` checks for newer stable releases at most once every 24 hours via a bounded `HEAD` redirect check. **No** → `false` (default): zero network requests and zero prompt tokens. |
-| **Q7: Opt-In DeepSeek ACP Workers** | Single-select | `workers.enabled`. **No** (default) uses Antigravity native workers only; **Yes** enables opt-in DeepSeek Direct API ACP workers via the localhost gateway (`DEEPSEEK_API_KEY`), with the models `deepseek-flash` and `deepseek-v4-pro`. No worker can be spawned until this is on. See [ADR-020](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-020-deepseek-acp-workers-and-mcp-app-panel.md). |
-| **Q8: Internal Quota (`agy`) Models & Custom Chain Steps** *(only if Q3 or Q5 needs `agy` selection or a custom chain)* | Single-select | Selects probed `agy.claudeModels` / `agy.geminiNeonModels` / `agy.geminiCarbonModels` slugs (e.g. `claude-opus-5-5-medium`, `gemini-4-neon-high`) or confirms 1–5 custom chain steps (`claude`, `codex`, `agy`). |
-| **Q9: External CLI Backend** *(whenever Q3 or Q5 includes an external CLI step)* | Single-select | `claude` (Claude Code CLI — Opus; `effort: "medium"` unless overridden) or `codex` (a probed Sol model slug, or the Codex config default). Optionally runs a smoke test. |
+| **Q7: Opt-In Provider Workers** | Single-select | `workers.enabled`. **No** (default) uses Antigravity native workers only and keeps a saved provider and model. **Yes** then asks for the provider, shows the `key set` command when there is no key, and asks for the model and effort. No worker can be spawned until this is on. See [Provider Keys, Workers and Reviewers](#provider-keys-workers-and-reviewers). |
+| **Q8: Internal Quota (`agy`) Models & Custom Chain Steps** *(only if Q3 or Q5 needs `agy` selection or a custom chain)* | Single-select | Selects probed `agy.claudeModels` / `agy.geminiNeonModels` / `agy.geminiCarbonModels` slugs (e.g. `claude-opus-5-5-medium`, `gemini-4-neon-high`) or confirms 1–5 custom chain steps (`claude`, `codex`, `agy` or a worker provider with a key). |
+| **Q9: External CLI Backend** *(whenever Q3 or Q5 includes an external CLI step)* | Single-select | `claude` (Claude Code CLI, Opus; `effort: "medium"` unless overridden) or `codex` (a probed Sol model slug, or the Codex config default; `effort` is `null` or a level). Optionally runs a smoke test. |
 
-The smoke test sends a one-word prompt to any configured provider (`claude`, `codex`, or `agy` with `--model <slug>`) and spends real usage:
+The smoke test sends a one-word prompt to any configured step and spends real usage. `agy` needs `--model <slug>`; a worker provider needs `--model <id>`, and `--effort <level>` when the model has levels:
 
 ```bash
-node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend <claude|codex|agy> [--model <slug>]
+node <plugin-root>/scripts/run-blind-review.mjs --smoke-test --backend <claude|codex|agy|provider> [--model <model>] [--effort <level>]
 ```
 
 It exits 0 even when it fails, so read the printed `ok` field. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]].
@@ -118,8 +129,29 @@ Based on your answers, the wizard runs the broker CLI to:
 
 1. **Register managed MCPs** with `register-mcp --all` or `register-mcp --servers a,b`, plus `--per-workspace <names>` for servers the probe marks `suggestedPerWorkspace`. Literal `env` and `headers` secrets move to `~/.ignis-broker/.env`. Same-named servers are replaced, so re-registering resets their `--per-workspace` and `--cli-fallback` settings.
 2. **Memtrace** (Q2 = Yes): registers an existing `memtrace` server per workspace with `--cli-fallback memtrace=memtrace`, so that when the Memtrace MCP server cannot start the broker answers `find`, `callers`, `callees` and `impact` calls through the local `memtrace` CLI. The CLI cannot create a stdio server; if none was discovered, add Memtrace's MCP server to your client config and re-run onboarding.
-3. **Persist the answers** to `onboarding.json` (see section 5 below). The save output can carry `notices` (for example the Carbon cost notice). A save refused with `not saved:` names a damaged stored chain; the wizard asks you to choose that chain again.
+3. **Persist the answers** to `onboarding.json` (see section 5 below). The save output can carry `notices` (for example the Carbon cost notice, or a provider step that could not be checked). A save that refuses a step saves nothing. A save refused with `not saved:` names a damaged stored chain; the wizard asks you to choose that chain again.
 4. **Offer project setup:** when the current folder is a project and `ignis-project.mjs status --json` reports `setup: "pending"`, the wizard loads `ignis-project-setup` so you can choose now, later or never for this repository.
+
+---
+
+## Provider Keys, Workers and Reviewers
+
+Plugin workers and review steps can run on **DeepSeek**, **OpenRouter**, **OpenCode**, **Command Code** or **Anthropic** (`deepseek`, `openrouter`, `opencode`, `commandcode`, `anthropic`) with your own key. The provider bills it. OpenRouter, OpenCode and Anthropic were not tested with a real account: see [[Resilient MCP Broker|Resilient-MCP-Broker]] for what each needs.
+
+Save a key in the Settings tab, or in a terminal of your own. `<plugin-root>` is the plugin folder, normally `~/.gemini/config/plugins/ignis-swarm`:
+
+```bash
+node "<plugin-root>/scripts/ignis-workers.mjs" key set <provider>      # asks for the key, never as an argument
+node "<plugin-root>/scripts/ignis-workers.mjs" key status --check
+node "<plugin-root>/scripts/ignis-workers.mjs" key remove <provider>
+node "<plugin-root>/scripts/ignis-workers.mjs" models [--provider <provider>]
+```
+
+The key is saved in `~/.ignis-broker/.env`. A variable of the environment with the same name (`DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `OPENCODE_API_KEY`, `COMMANDCODE_API_KEY`, `ANTHROPIC_API_KEY`) wins over the file.
+
+**Review steps on a provider key.** A step `{ "provider": "commandcode", "model": "deepseek/deepseek-v4.1-flash", "effort": "max" }` in `reviewRouting.fallbackChain` or `planReview.fallbackChain` runs that model, also when workers are off. A save checks the model and effort against the provider's list; when it cannot (no key, no network), it saves with a notice. When the step fails, the chain goes on to its next step. See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-060](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-060-claude-format-and-reviewers-on-the-users-keys.md).
+
+**Effort of a Codex step.** `low`, `medium`, `high`, `xhigh`, `max` or `null`. `null` is the default and leaves the effort to your Codex settings ([ADR-062](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-062-codex-effort.md)).
 
 ---
 
@@ -245,7 +277,6 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
     "enabled": false,
     "provider": "deepseek",
     "defaultModel": "deepseek-flash",
-    "reasoningModel": "deepseek-flash",
     "maxWorkers": 4,
     "sandbox": true
   }
@@ -256,13 +287,13 @@ Default location: `~/.ignis-broker/onboarding.json` (overridable through `IGNIS_
 - `completed` / `skipped`: a save sets `completed: true` unless the input has `skipped: true`; an explicit `completed: false` is kept. `completedAt` is filled in when `null`. `--skip` stores `skipped: true, completed: false`.
 - `tracker` / `trackers` *(legacy global fallback)*: the wizard no longer writes these fields, and a save without them preserves any stored global list (`onboarding --get` still prints them). Projects with `setup: "pending"` or `"skipped"` keep using the stored global list (`kind`: `none`, `linear`, `itsaplan`, `github` or `other`). Configure per-project trackers with `/ignis-project-setup` instead.
 - `memtrace.enabled`: when `true`, `SessionStart` runs `memtrace status` (3 s timeout) and `/plan` queries Memtrace for prior slice context.
-- `reviewRouting`: `strategy: "chain"` with `fallbackChain` (1–5 ordered steps across `claude`, `codex`, `agy`; default is `[{ provider: "agy", model: "gemini-4-neon-high", effort: null }]`). Legacy v1.x strategies (`antigravity_gemini_only`, `antigravity_first`, `headless_always`) remain readable on `version: 1` and translate deterministically to chains that include `agy/gemini-4-neon-high`. Among Gemini models only Neon and Carbon are accepted; Hydrogen, Helium, Orchestrator and the bare aliases `pro` and `flash` are refused. A damaged stored chain (or a `reviewRouting` that is not an object) leaves the review unconfigured ([ADR-027](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-027-phase4-gate-fails-closed.md)). See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md).
+- `reviewRouting`: `strategy: "chain"` with `fallbackChain` (1–5 ordered steps `{ provider, model, effort }` across `claude`, `codex`, `agy` and the five worker providers; `agy` takes no `effort`, and a provider step needs a model id and, when the model has levels, an effort; default is `[{ provider: "agy", model: "gemini-4-neon-high", effort: null }]`). Legacy v1.x strategies (`antigravity_gemini_only`, `antigravity_first`, `headless_always`) remain readable on `version: 1` and translate deterministically to chains that include `agy/gemini-4-neon-high`. Among Gemini models only Neon and Carbon are accepted; Hydrogen, Helium, Orchestrator and the bare aliases `pro` and `flash` are refused. A damaged stored chain (or a `reviewRouting` that is not an object) leaves the review unconfigured ([ADR-027](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-027-phase4-gate-fails-closed.md)). See [[Blind Review and Final Audit|Blind-Review-and-Final-Audit]] and [ADR-021](https://github.com/magalz/ignis-swarm/blob/main/docs/adr/ADR-021-configurable-review-fallback-chains.md).
 - `planReview`: `strategy` is `disabled`, `native_subagent`, `chain` (with `fallbackChain`), or legacy `headless_always`; `disabled` and `native_subagent` take strict precedence over any stored `fallbackChain`. `effort` is `low`, `medium`, `high`, `xhigh` or `max` (default `medium`). See [[Five-Phase Swarm Workflow|Five-Phase-Swarm-Workflow]].
 - `executionModes.paidPlan`: `true`, `false` or `null`; tells `/plan` whether `/boost` and `/teamwork` are available on your plan (see Q4 above).
-- `workers`: `enabled` (default `false`), `provider` (`deepseek`), `defaultModel` and `reasoningModel` (`deepseek-flash` or `deepseek-v4-pro`; a stored name that is old or unknown becomes `deepseek-flash`), `maxWorkers` (1 to 8, default 4) and `sandbox` (default `true`). The settings are read at each spawn, so a change needs no restart. `reasoningModel` is saved, but the worker pool does not use it.
+- `workers`: `enabled` (default `false`), `provider` (`deepseek` by default, or `openrouter`, `opencode`, `commandcode`, `anthropic`), `defaultModel` (a model id of that provider; default `deepseek-flash`), `defaultEffort` (optional, one of the model's levels; absent means the model's default), `maxWorkers` (1 to 8, default 4) and `sandbox` (default `true`). A save that changes `provider` needs `defaultModel` too; a save that changes the model without an effort drops the old effort. The settings are read at each spawn, so a change needs no restart.
 - `updateAlerts.enabled`: boolean (default `false`); single source of truth for opt-in `SessionStart` update alerts (ephemeral cache, snooze, and skipped versions live separately in `~/.ignis-broker/update-state.json`).
 - `compaction.transcriptThresholdKb`: transcript size in KB (default `550`) that `hooks/compaction-watch.mjs` compares against. See [[Lifecycle Hooks and Guardrails|Lifecycle-Hooks-and-Guardrails]].
-- Unknown top-level keys are rejected, as are unknown nested keys inside `planReview`, `executionModes`, `updateAlerts` and `workers`; each field is type-checked. Invalid JSON reports only a line and column, not the text. When the stored file is the broken one, the error also names the way out (correct the file or `onboarding --reset`).
+- Unknown top-level keys are rejected, as are unknown nested keys inside `reviewRouting`, `planReview`, `executionModes`, `updateAlerts` and `workers`; each field is type-checked. Invalid JSON reports only a line and column, not the text. When the stored file is the broken one, the error also names the way out (correct the file or `onboarding --reset`).
 
 ---
 
